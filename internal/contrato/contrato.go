@@ -43,6 +43,7 @@ const (
 // 1 a 7 e 13 são modalidades de licitação (art. 94, I). Os demais códigos (10 manifestação
 // de interesse, 11 pré-qualificação, 12 credenciamento) são procedimentos auxiliares ou
 // de enquadramento ambíguo: ficam como desconhecido, e a regra aplica o prazo maior.
+// Decisão do Jonas (2026-12-14): credenciamento mantém 20 dias úteis.
 func ContratacaoDaModalidade(id int) string {
 	switch id {
 	case 8, 9:

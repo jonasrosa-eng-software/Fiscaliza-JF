@@ -18,7 +18,7 @@ Alerta é **indício que merece verificação**, nunca acusação. Toda regra é
 
 **Como contamos.** Da data de assinatura (excluída) até a data de publicação no PNCP (incluída), só dias úteis (art. 183: dia útil é o de expediente). `internal/calendario` desconta sábados, domingos, feriados nacionais (inclui 20/11 a partir de 2024), Sexta-feira Santa, Santo Antônio (13/06) e Corpus Christi (feriados municipais de Juiz de Fora) e, como pontos facultativos recorrentes, segunda e terça de Carnaval, 28/10, 24/12 e 31/12. Os feriados municipais e pontos facultativos foram conferidos em notícias sobre os calendários de 2023 e 2026 da Prefeitura, não em decreto; decretos pontuais de cada ano (por exemplo, pontes) **não** estão cobertos. O critério é conservador: na dúvida o dia conta como não útil, o que alonga o prazo e evita falso positivo.
 
-**Modalidade (v3).** O contrato do PNCP não traz a modalidade; ela vem da compra associada (`numeroControlePncpCompra`). Desde a v3 o coletor busca a compra de cada contrato e grava `modalidadeId`/`modalidadeNome` (ver `docs/pncp.md`). Dispensa (8) e inexigibilidade (9) usam o prazo de **10** dias úteis; modalidades de licitação (1 a 7 e 13), **20**. Qualquer outra (por exemplo credenciamento, 12) ou compra não coletada fica como desconhecida e usa **20**, o prazo maior, para não gerar alerta onde pode estar no prazo. A evidência do alerta registra `modalidade_id` e `modalidade_nome`. Credenciamento não foi enquadrado como direto porque o enquadramento depende do caso (art. 79); 42 contratos estão nessa situação.
+**Modalidade (v3).** O contrato do PNCP não traz a modalidade; ela vem da compra associada (`numeroControlePncpCompra`). Desde a v3 o coletor busca a compra de cada contrato e grava `modalidadeId`/`modalidadeNome` (ver `docs/pncp.md`). Dispensa (8) e inexigibilidade (9) usam o prazo de **10** dias úteis; modalidades de licitação (1 a 7 e 13), **20**. Qualquer outra (por exemplo credenciamento, 12) ou compra não coletada fica como desconhecida e usa **20**, o prazo maior, para não gerar alerta onde pode estar no prazo. A evidência do alerta registra `modalidade_id` e `modalidade_nome`. **Decisão (Jonas, 2026-12-14): credenciamento (12) mantém o prazo de 20 dias úteis**, porque o enquadramento depende do caso (art. 79); 42 contratos estão nessa situação.
 
 **Medição (dados reais, contratos publicados em 2024, n=524; `go run ./cmd/medir-tardia -ano 2024`).**
 
@@ -43,7 +43,7 @@ Os feriados sozinhos mudam pouco (5 contratos); a maior parte da redução vem d
 
 **Limitações e próximos passos.**
 - Modalidade já enriquecida pelo coletor (feito). O PNCP devolve 429 em 2 req/s (60 de 725 buscas falharam); o ritmo padrão agora é 0,5 req/s e a coleta de ~700 compras leva cerca de 25 min. A primeira coleta completa levou cerca de 1 h. Compras já gravadas não são rebuscadas; se a modalidade mudar na fonte, é preciso apagar a linha em `compras_pncp`.
-- Decidir se credenciamento (12) deve ter tratamento próprio.
+- Credenciamento (12) fica com 20 dias úteis por decisão do Jonas (2026-12-14); reavaliar só se houver base para separar os casos.
 - 90 contratos de 2024 são `Empenho` (tipoContrato 7). Não separamos nada por tipo de documento; avaliar se o prazo se aplica da mesma forma.
 - O prazo vale também para aditamentos, que esta regra não avalia.
 - 1 contrato de 2024 tem assinatura posterior à publicação; a regra não dispara, e vale uma regra de qualidade de dado.
