@@ -21,6 +21,12 @@ services:
     environment:
       DATABASE_URL: postgres://fiscaliza:${POSTGRES_PASSWORD}@db:5432/fiscaliza?sslmode=disable
       ADDR: ":8080"
+      # A busca RAG só liga se EMBEDDING_PROVIDER estiver definido (mesmo modelo do ingestor).
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-}
+      EMBEDDING_URL: ${EMBEDDING_URL:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      RAG_MIN_SIMILARIDADE: ${RAG_MIN_SIMILARIDADE:-}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -32,6 +38,18 @@ services:
     profiles: ["coleta"] # docker compose run --rm coletor -de 2024
     environment:
       DATABASE_URL: postgres://fiscaliza:${POSTGRES_PASSWORD}@db:5432/fiscaliza?sslmode=disable
+    depends_on:
+      db: {condition: service_healthy}
+
+  ingestor:
+    build: {context: ., target: ingestor}
+    profiles: ["rag"] # docker compose run --rm ingestor -ano 2024 -limite 50
+    environment:
+      DATABASE_URL: postgres://fiscaliza:${POSTGRES_PASSWORD}@db:5432/fiscaliza?sslmode=disable
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-} # o ingestor recusa iniciar se vazio
+      EMBEDDING_URL: ${EMBEDDING_URL:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
     depends_on:
       db: {condition: service_healthy}
 
