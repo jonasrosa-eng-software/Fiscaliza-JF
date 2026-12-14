@@ -112,9 +112,11 @@ func PrazoPara(c contrato.Contrato) (dias int, base string) {
 // Juiz de Fora e pontos facultativos recorrentes; ver internal/calendario) entre a
 // assinatura (excluída) e a publicação no PNCP (incluída) acima do prazo do art. 94.
 // Versão 2: antes contava só seg–sex e aplicava 10 dias a todos os contratos.
+// Versão 3: o coletor passa a gravar a modalidade da compra associada, então a
+// contratação direta usa 10 dias úteis; sem modalidade conhecida, segue o prazo de 20.
 var PublicacaoTardia = Regra{
 	Codigo: "PUBLICACAO_PNCP_TARDIA",
-	Versao: 2,
+	Versao: 3,
 	Avalia: func(c contrato.Contrato) *Alerta {
 		if c.DataAssinatura == nil || c.DataPublicacaoPNCP == nil {
 			return nil
@@ -124,16 +126,20 @@ var PublicacaoTardia = Regra{
 		if n <= prazo {
 			return nil
 		}
+		ev := map[string]any{
+			"data_assinatura":      c.DataAssinatura.Format("2006-01-02"),
+			"data_publicacao_pncp": c.DataPublicacaoPNCP.Format("2006-01-02"),
+			"dias_uteis":           n, "prazo_dias_uteis": prazo, "prazo_base": base,
+			"calendario_versao": calendario.Versao,
+		}
+		if c.ModalidadeID > 0 {
+			ev["modalidade_id"], ev["modalidade_nome"] = c.ModalidadeID, c.ModalidadeNome
+		}
 		return &Alerta{
 			Titulo: "Publicação no PNCP depois do prazo de referência",
 			Descricao: fmt.Sprintf("Entre a assinatura e a publicação no PNCP passaram %d dias úteis (descontados fins de semana, feriados e pontos facultativos recorrentes); "+
 				"o prazo de referência é de %d: %s. Confira o contrato na fonte: pode haver data de assinatura ou de publicação diferente da registrada.", n, prazo, base),
-			Evidencias: map[string]any{
-				"data_assinatura":      c.DataAssinatura.Format("2006-01-02"),
-				"data_publicacao_pncp": c.DataPublicacaoPNCP.Format("2006-01-02"),
-				"dias_uteis":           n, "prazo_dias_uteis": prazo, "prazo_base": base,
-				"calendario_versao": calendario.Versao,
-			},
+			Evidencias: ev,
 		}
 	},
 }

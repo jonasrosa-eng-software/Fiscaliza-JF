@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/time/rate"
+
 	"github.com/jonasrosa-eng-software/fiscaliza-jf/internal/coleta"
 	"github.com/jonasrosa-eng-software/fiscaliza-jf/internal/config"
 	"github.com/jonasrosa-eng-software/fiscaliza-jf/internal/pncp"
@@ -44,9 +46,14 @@ func run(log *slog.Logger, de, ate int) error {
 	if _, err := st.Migrar(ctx, migrations.FS); err != nil {
 		return err
 	}
-	c := &coleta.Coletor{Fonte: pncp.New(cfg.PNCPBaseURL), Repo: st, CNPJ: cfg.CNPJOrgao, Log: log}
+	cli := pncp.New(cfg.PNCPBaseURL)
+	cli.Limiter = rate.NewLimiter(rate.Limit(cfg.PNCPReqPorSeg), 1)
+	c := &coleta.Coletor{Fonte: cli, Repo: st, CNPJ: cfg.CNPJOrgao, Log: log}
 	r, err := c.Executar(ctx, de, ate)
 	log.Info("coleta finalizada", "lidos", r.Lidos, "gravados", r.Gravados, "inalterados", r.Inalterados,
-		"rejeitados", r.Rejeitados, "alertas", r.Alertas)
+		"rejeitados", r.Rejeitados, "alertas", r.Alertas,
+		"compras_buscadas", r.ComprasBuscadas, "compras_reaproveitadas", r.ComprasReaproveitadas,
+		"sem_compra", r.SemCompra, "compras_nao_encontradas", r.ComprasNaoEncontradas,
+		"compras_invalidas", r.ComprasInvalidas, "compras_falhas", r.ComprasFalhas)
 	return err
 }

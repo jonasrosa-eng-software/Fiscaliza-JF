@@ -81,6 +81,7 @@ type contratoJSON struct {
 	VigenciaFim        string   `json:"dataVigenciaFim"`
 	DataPublicacaoPNCP string   `json:"dataPublicacaoPncp"`
 	DataAtualizacao    string   `json:"dataAtualizacao"`
+	CompraControle     string   `json:"numeroControlePncpCompra"`
 	Orgao              struct {
 		CNPJ string `json:"cnpj"`
 	} `json:"orgaoEntidade"`
@@ -97,23 +98,24 @@ func Normalizar(mascarado json.RawMessage) (*contrato.Contrato, error) {
 		return nil, fmt.Errorf("contrato sem identificação (numeroControlePNCP/cnpj/ano/sequencial)")
 	}
 	c := &contrato.Contrato{
-		NumeroControlePNCP: j.NumeroControlePNCP,
-		OrgaoCNPJ:          j.Orgao.CNPJ,
-		AnoContrato:        j.AnoContrato,
-		SequencialContrato: j.SequencialContrato,
-		NumeroContrato:     j.NumeroContrato,
-		Objeto:             j.Objeto,
-		FornecedorTipo:     strings.ToUpper(j.TipoPessoa),
-		FornecedorNI:       j.NIFornecedor,
-		FornecedorNome:     j.NomeFornecedor,
-		ValorInicial:       j.ValorInicial,
-		ValorGlobal:        j.ValorGlobal,
-		DataAssinatura:     parseData(j.DataAssinatura),
-		VigenciaInicio:     parseData(j.VigenciaInicio),
-		VigenciaFim:        parseData(j.VigenciaFim),
-		DataPublicacaoPNCP: parseData(j.DataPublicacaoPNCP),
-		DataAtualizacao:    parseData(j.DataAtualizacao),
-		URLFonte:           URLContrato(j.Orgao.CNPJ, j.AnoContrato, j.SequencialContrato),
+		NumeroControlePNCP:   j.NumeroControlePNCP,
+		OrgaoCNPJ:            j.Orgao.CNPJ,
+		AnoContrato:          j.AnoContrato,
+		SequencialContrato:   j.SequencialContrato,
+		NumeroContrato:       j.NumeroContrato,
+		Objeto:               j.Objeto,
+		FornecedorTipo:       strings.ToUpper(j.TipoPessoa),
+		FornecedorNI:         j.NIFornecedor,
+		FornecedorNome:       j.NomeFornecedor,
+		ValorInicial:         j.ValorInicial,
+		ValorGlobal:          j.ValorGlobal,
+		DataAssinatura:       parseData(j.DataAssinatura),
+		VigenciaInicio:       parseData(j.VigenciaInicio),
+		VigenciaFim:          parseData(j.VigenciaFim),
+		DataPublicacaoPNCP:   parseData(j.DataPublicacaoPNCP),
+		DataAtualizacao:      parseData(j.DataAtualizacao),
+		CompraNumeroControle: j.CompraControle,
+		URLFonte:             URLContrato(j.Orgao.CNPJ, j.AnoContrato, j.SequencialContrato),
 	}
 	return c, nil
 }

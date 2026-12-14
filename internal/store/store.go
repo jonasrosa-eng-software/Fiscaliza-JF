@@ -49,9 +49,14 @@ func (s *Store) SalvarContrato(ctx context.Context, bruto json.RawMessage, c *co
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	// Também compara a compra associada: contratos já gravados antes da migração 0002
+	// têm o mesmo payload, mas ainda não têm o vínculo com a compra.
 	var atual string
-	err = tx.QueryRow(ctx, "SELECT hash_payload FROM pncp_contratos_raw WHERE numero_controle_pncp=$1 FOR UPDATE", c.NumeroControlePNCP).Scan(&atual)
-	if err == nil && atual == h {
+	var compraAtual *string
+	err = tx.QueryRow(ctx, `SELECT r.hash_payload, k.compra_numero_controle FROM pncp_contratos_raw r
+		LEFT JOIN contratos k ON k.numero_controle_pncp = r.numero_controle_pncp
+		WHERE r.numero_controle_pncp=$1 FOR UPDATE OF r`, c.NumeroControlePNCP).Scan(&atual, &compraAtual)
+	if err == nil && atual == h && ptrStr(compraAtual) == c.CompraNumeroControle {
 		return false, nil
 	}
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -66,8 +71,8 @@ func (s *Store) SalvarContrato(ctx context.Context, bruto json.RawMessage, c *co
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO contratos (numero_controle_pncp, orgao_cnpj, ano_contrato, sequencial_contrato,
 			numero_contrato, objeto, fornecedor_tipo, fornecedor_ni, fornecedor_nome, valor_inicial, valor_global,
-			data_assinatura, vigencia_inicio, vigencia_fim, data_publicacao_pncp, data_atualizacao, url_fonte)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+			data_assinatura, vigencia_inicio, vigencia_fim, data_publicacao_pncp, data_atualizacao, url_fonte, compra_numero_controle)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,NULLIF($18,''))
 		ON CONFLICT (numero_controle_pncp) DO UPDATE SET
 			orgao_cnpj=EXCLUDED.orgao_cnpj, ano_contrato=EXCLUDED.ano_contrato, sequencial_contrato=EXCLUDED.sequencial_contrato,
 			numero_contrato=EXCLUDED.numero_contrato, objeto=EXCLUDED.objeto, fornecedor_tipo=EXCLUDED.fornecedor_tipo,
@@ -75,10 +80,10 @@ func (s *Store) SalvarContrato(ctx context.Context, bruto json.RawMessage, c *co
 			valor_inicial=EXCLUDED.valor_inicial, valor_global=EXCLUDED.valor_global, data_assinatura=EXCLUDED.data_assinatura,
 			vigencia_inicio=EXCLUDED.vigencia_inicio, vigencia_fim=EXCLUDED.vigencia_fim,
 			data_publicacao_pncp=EXCLUDED.data_publicacao_pncp, data_atualizacao=EXCLUDED.data_atualizacao,
-			url_fonte=EXCLUDED.url_fonte, atualizado_em=now()`,
+			url_fonte=EXCLUDED.url_fonte, compra_numero_controle=EXCLUDED.compra_numero_controle, atualizado_em=now()`,
 		c.NumeroControlePNCP, c.OrgaoCNPJ, c.AnoContrato, c.SequencialContrato, c.NumeroContrato, c.Objeto,
 		c.FornecedorTipo, c.FornecedorNI, c.FornecedorNome, c.ValorInicial, c.ValorGlobal,
-		c.DataAssinatura, c.VigenciaInicio, c.VigenciaFim, c.DataPublicacaoPNCP, c.DataAtualizacao, c.URLFonte); err != nil {
+		c.DataAssinatura, c.VigenciaInicio, c.VigenciaFim, c.DataPublicacaoPNCP, c.DataAtualizacao, c.URLFonte, c.CompraNumeroControle); err != nil {
 		return false, err
 	}
 	return true, tx.Commit(ctx)
@@ -124,21 +129,27 @@ func (s *Store) SubstituirAlertas(ctx context.Context, numero string, as []regra
 	return tx.Commit(ctx)
 }
 
-const colunas = `numero_controle_pncp, orgao_cnpj, ano_contrato, sequencial_contrato, COALESCE(numero_contrato,''),
-	objeto, fornecedor_tipo, fornecedor_ni, fornecedor_nome, valor_inicial::float8, valor_global::float8,
-	data_assinatura, vigencia_inicio, vigencia_fim, data_publicacao_pncp, data_atualizacao, url_fonte`
+const colunas = `c.numero_controle_pncp, c.orgao_cnpj, c.ano_contrato, c.sequencial_contrato, COALESCE(c.numero_contrato,''),
+	c.objeto, c.fornecedor_tipo, c.fornecedor_ni, c.fornecedor_nome, c.valor_inicial::float8, c.valor_global::float8,
+	c.data_assinatura, c.vigencia_inicio, c.vigencia_fim, c.data_publicacao_pncp, c.data_atualizacao, c.url_fonte,
+	COALESCE(c.compra_numero_controle,''), COALESCE(p.modalidade_id,0), COALESCE(p.modalidade_nome,'')`
+
+// origem junta a compra associada (se já coletada) para trazer a modalidade.
+const origem = ` FROM contratos c LEFT JOIN compras_pncp p ON p.numero_controle_pncp = c.compra_numero_controle`
 
 func varrer(r pgx.Row) (*contrato.Contrato, error) {
 	var c contrato.Contrato
 	err := r.Scan(&c.NumeroControlePNCP, &c.OrgaoCNPJ, &c.AnoContrato, &c.SequencialContrato, &c.NumeroContrato,
 		&c.Objeto, &c.FornecedorTipo, &c.FornecedorNI, &c.FornecedorNome, &c.ValorInicial, &c.ValorGlobal,
-		&c.DataAssinatura, &c.VigenciaInicio, &c.VigenciaFim, &c.DataPublicacaoPNCP, &c.DataAtualizacao, &c.URLFonte)
+		&c.DataAssinatura, &c.VigenciaInicio, &c.VigenciaFim, &c.DataPublicacaoPNCP, &c.DataAtualizacao, &c.URLFonte,
+		&c.CompraNumeroControle, &c.ModalidadeID, &c.ModalidadeNome)
+	c.Contratacao = contrato.ContratacaoDaModalidade(c.ModalidadeID)
 	return &c, err
 }
 
 // ObterContrato devolve ErrNaoEncontrado se não existir.
 func (s *Store) ObterContrato(ctx context.Context, numero string) (*contrato.Contrato, error) {
-	c, err := varrer(s.pool.QueryRow(ctx, "SELECT "+colunas+" FROM contratos WHERE numero_controle_pncp=$1", numero))
+	c, err := varrer(s.pool.QueryRow(ctx, "SELECT "+colunas+origem+" WHERE c.numero_controle_pncp=$1", numero))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNaoEncontrado
 	}
@@ -149,16 +160,16 @@ func (s *Store) ObterContrato(ctx context.Context, numero string) (*contrato.Con
 func (s *Store) ListarContratos(ctx context.Context, busca string, limite, offset int) ([]contrato.Contrato, int, error) {
 	filtro, args := "", []any{}
 	if busca != "" {
-		filtro = " WHERE objeto ILIKE $1 OR fornecedor_nome ILIKE $1"
+		filtro = " WHERE c.objeto ILIKE $1 OR c.fornecedor_nome ILIKE $1"
 		args = append(args, "%"+escaparLike(busca)+"%")
 	}
 	var total int
-	if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM contratos"+filtro, args...).Scan(&total); err != nil {
+	if err := s.pool.QueryRow(ctx, "SELECT count(*)"+origem+filtro, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	n := len(args)
-	rows, err := s.pool.Query(ctx, fmt.Sprintf("SELECT %s FROM contratos%s ORDER BY ano_contrato DESC, sequencial_contrato DESC LIMIT $%d OFFSET $%d",
-		colunas, filtro, n+1, n+2), append(args, limite, offset)...)
+	rows, err := s.pool.Query(ctx, fmt.Sprintf("SELECT %s%s%s ORDER BY c.ano_contrato DESC, c.sequencial_contrato DESC LIMIT $%d OFFSET $%d",
+		colunas, origem, filtro, n+1, n+2), append(args, limite, offset)...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -252,4 +263,43 @@ func canonico(b []byte) string {
 	}
 	o, _ := json.Marshal(v)
 	return string(o)
+}
+
+// ObterCompra devolve (nil, nil) se a compra ainda não foi coletada.
+func (s *Store) ObterCompra(ctx context.Context, numero string) (*contrato.Compra, error) {
+	var c contrato.Compra
+	err := s.pool.QueryRow(ctx, "SELECT numero_controle_pncp, modalidade_id, modalidade_nome FROM compras_pncp WHERE numero_controle_pncp=$1", numero).
+		Scan(&c.NumeroControle, &c.ModalidadeID, &c.ModalidadeNome)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+// SalvarCompra grava a compra (JSON já sem dados pessoais). Idempotente pelo hash:
+// devolve alterado=false se nada mudou.
+func (s *Store) SalvarCompra(ctx context.Context, numero, cnpj string, ano, seq int, c contrato.Compra, bruto json.RawMessage) (bool, error) {
+	h := Hash(bruto)
+	tag, err := s.pool.Exec(ctx, `INSERT INTO compras_pncp (numero_controle_pncp, orgao_cnpj, ano_compra, sequencial_compra,
+			modalidade_id, modalidade_nome, payload, hash_payload)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		ON CONFLICT (numero_controle_pncp) DO UPDATE SET
+			modalidade_id=EXCLUDED.modalidade_id, modalidade_nome=EXCLUDED.modalidade_nome,
+			payload=EXCLUDED.payload, hash_payload=EXCLUDED.hash_payload, atualizado_em=now()
+		WHERE compras_pncp.hash_payload <> EXCLUDED.hash_payload`,
+		numero, cnpj, ano, seq, c.ModalidadeID, c.ModalidadeNome, []byte(bruto), h)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+func ptrStr(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }

@@ -180,3 +180,38 @@ func TestLinguagemNaoAcusatoria(t *testing.T) {
 		}
 	}
 }
+
+// Fronteira do art. 94 com a modalidade gravada: assinatura 2024-03-04 (seg); 10º dia útil
+// = 2024-03-18, 11º = 2024-03-19, 20º = 2024-04-02 (Sexta-feira Santa, 29/03, não conta).
+func TestPublicacaoTardiaPorModalidade(t *testing.T) {
+	casos := []struct {
+		nome   string
+		modal  int
+		pub    string
+		alerta bool
+	}{
+		{"dispensa no 10º dia útil", 8, "2024-03-18", false},
+		{"dispensa no 11º dia útil", 8, "2024-03-19", true},
+		{"inexigibilidade no 11º dia útil", 9, "2024-03-19", true},
+		{"pregão no 11º dia útil", 6, "2024-03-19", false},
+		{"pregão no 20º dia útil", 6, "2024-04-02", false},
+		{"pregão no 21º dia útil", 6, "2024-04-03", true},
+		{"credenciamento (ambíguo) no 11º dia útil usa 20", 12, "2024-03-19", false},
+		{"modalidade desconhecida no 11º dia útil usa 20", 0, "2024-03-19", false},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			k := base()
+			k.DataAssinatura, k.DataPublicacaoPNCP = d("2024-03-04"), d(c.pub)
+			k.ModalidadeID, k.ModalidadeNome = c.modal, "x"
+			k.Contratacao = contrato.ContratacaoDaModalidade(c.modal)
+			a := PublicacaoTardia.Avalia(k)
+			if (a != nil) != c.alerta {
+				t.Fatalf("alerta=%v, esperado %v: %+v", a != nil, c.alerta, a)
+			}
+			if a != nil && c.modal > 0 && a.Evidencias["modalidade_id"] != c.modal {
+				t.Errorf("evidência deve registrar a modalidade: %+v", a.Evidencias)
+			}
+		})
+	}
+}
