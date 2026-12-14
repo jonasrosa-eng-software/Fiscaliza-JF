@@ -11,7 +11,7 @@
 - `valorGlobal` pode vir `0` na fonte (ex.: registro de preços); é guardado como veio.
 - Divergência corrigida: `docker compose run --rm coletor -de 2024` falhava (`command:` era substituído); agora os serviços usam `entrypoint:`.
 
-Ainda vale: a regra `PUBLICACAO_PNCP_TARDIA` marca mais da metade dos contratos de 2024 (sem calendário de feriados e com o prazo de 10 dias úteis); tratar como indício fraco até calibrar.
+Atualização: a regra `PUBLICACAO_PNCP_TARDIA` foi calibrada na v2 (prazo do art. 94 e calendário de feriados); ver `docs/regras-alerta.md`.
 
 ## Antes de confiar nos dados, validar (checklist)
 
