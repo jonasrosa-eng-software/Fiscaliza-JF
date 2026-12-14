@@ -12,9 +12,9 @@ import (
 // Limites contra "zip bomb" e arquivos hostis.
 // (variáveis só para os testes poderem reduzi-los; não mude em produção)
 var (
-	zipMaxEntradas   = 20
-	zipMaxPorArquivo = 50 << 20  // descompactado, por PDF
-	zipMaxTotal      = 120 << 20 // descompactado, soma
+	zipMaxEntradas         = 20
+	zipMaxPorArquivo int64 = 50 << 20  // descompactado, por PDF
+	zipMaxTotal      int64 = 120 << 20 // descompactado, soma
 )
 
 var magicZip = []byte("PK\x03\x04")
@@ -43,7 +43,7 @@ func (z PDFouZIP) Extrair(ctx context.Context, arquivo []byte) ([]Pagina, error)
 	var total int64
 	achouPDF, semTexto := false, 0
 	for _, f := range arqs {
-		if f.FileInfo().IsDir() || f.UncompressedSize64 > uint64(zipMaxPorArquivo) {
+		if f.FileInfo().IsDir() || f.UncompressedSize64 > uint64(max(zipMaxPorArquivo, 0)) {
 			continue
 		}
 		rc, err := f.Open()
@@ -51,13 +51,13 @@ func (z PDFouZIP) Extrair(ctx context.Context, arquivo []byte) ([]Pagina, error)
 			continue
 		}
 		// o tamanho declarado pode mentir: o limite real é o da leitura
-		b, err := io.ReadAll(io.LimitReader(rc, int64(zipMaxPorArquivo)+1))
+		b, err := io.ReadAll(io.LimitReader(rc, zipMaxPorArquivo+1))
 		_ = rc.Close()
-		if err != nil || len(b) > zipMaxPorArquivo {
+		if err != nil || int64(len(b)) > zipMaxPorArquivo {
 			continue
 		}
 		total += int64(len(b))
-		if total > int64(zipMaxTotal) {
+		if total > zipMaxTotal {
 			return nil, errors.New("zip descompactado grande demais")
 		}
 		if !bytes.HasPrefix(b, []byte("%PDF-")) {

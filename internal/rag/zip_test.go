@@ -69,7 +69,7 @@ func TestPDFouZIP_SemPDFEBombas(t *testing.T) {
 	}
 	// zip bomb: entradas que descompactam além do total
 	zipMaxPorArquivo, zipMaxTotal = 1<<20, 2<<20
-	t.Cleanup(func() { zipMaxPorArquivo, zipMaxTotal = 50<<20, 120<<20 })
+	t.Cleanup(func() { zipMaxPorArquivo, zipMaxTotal = int64(50<<20), int64(120<<20) })
 	grande := bytes.Repeat([]byte("A"), 900<<10)
 	bomba := map[string][]byte{}
 	for _, n := range []string{"1.pdf", "2.pdf", "3.pdf"} {
