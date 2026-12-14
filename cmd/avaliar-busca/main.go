@@ -53,7 +53,7 @@ func run(n int) error {
 		return err
 	}
 	defer st.Fechar()
-	cs, err := st.ObjetosIndexados(ctx, n)
+	cs, err := st.ObjetosIndexados(ctx, emb.Modelo(), n)
 	if err != nil {
 		return err
 	}

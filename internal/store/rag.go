@@ -297,11 +297,12 @@ type ContratoComObjeto struct{ Numero, Objeto string }
 
 // ObjetosIndexados devolve até n contratos com documento indexado, em ordem determinística
 // (por hash do número), para avaliação reprodutível.
-func (s *Store) ObjetosIndexados(ctx context.Context, n int) ([]ContratoComObjeto, error) {
+func (s *Store) ObjetosIndexados(ctx context.Context, modelo string, n int) ([]ContratoComObjeto, error) {
 	rows, err := s.pool.Query(ctx, `SELECT c.numero_controle_pncp, c.objeto FROM contratos c
 		WHERE length(c.objeto) >= 30 AND EXISTS (SELECT 1 FROM rag_documentos d
+			JOIN rag_trechos t ON t.documento_id = d.id JOIN rag_embeddings e ON e.trecho_id = t.id AND e.modelo = $2
 			WHERE d.numero_controle_pncp = c.numero_controle_pncp AND d.status='indexado')
-		ORDER BY md5(c.numero_controle_pncp) LIMIT $1`, n)
+		ORDER BY md5(c.numero_controle_pncp) LIMIT $1`, n, modelo)
 	if err != nil {
 		return nil, err
 	}

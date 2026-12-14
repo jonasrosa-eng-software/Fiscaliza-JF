@@ -3,6 +3,7 @@ package rag
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -126,5 +127,28 @@ func TestEmbedderDoAmbiente_SemPadrao(t *testing.T) {
 	t.Setenv("EMBEDDING_PROVIDER", "fake")
 	if e, err := EmbedderDoAmbiente(); err != nil || e.Modelo() != ModeloFake {
 		t.Errorf("fake: %v", err)
+	}
+}
+
+func TestHTTPEmbedder_400ViraRecusadoComMensagemCurtaEMascarada(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":{"message":"entrada inválida do CPF 529.982.247-25 ` + strings.Repeat("x", 500) + `"}}`))
+	}))
+	defer srv.Close()
+	h := &HTTPEmbedder{Base: srv.URL, Nome: "m"}
+	_, err := h.Embed(context.Background(), []string{"a"})
+	if !errors.Is(err, ErrEmbeddingRecusado) {
+		t.Fatalf("esperava ErrEmbeddingRecusado: %v", err)
+	}
+	if strings.Contains(err.Error(), "529.982") || len(err.Error()) > 400 {
+		t.Errorf("mensagem longa ou com PII: %q", err.Error())
+	}
+	// formato de erro como string (Ollama nativo)
+	if got := mensagemDeErro(strings.NewReader(`{"error":"contexto excedido"}`)); got != "contexto excedido" {
+		t.Errorf("erro em string: %q", got)
+	}
+	if got := mensagemDeErro(strings.NewReader(`<html>`)); got != "(sem detalhe)" {
+		t.Errorf("corpo inesperado: %q", got)
 	}
 }

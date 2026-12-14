@@ -398,3 +398,31 @@ func TestFundir_RRF(t *testing.T) {
 		t.Errorf("vazio: %v", got)
 	}
 }
+
+type embRecusa struct{}
+
+func (embRecusa) Modelo() string { return ModeloFake }
+func (embRecusa) Embed(context.Context, []string) ([][]float32, error) {
+	return nil, fmt.Errorf("%w: HTTP 400: x", ErrEmbeddingRecusado)
+}
+
+func TestIntegracao_EmbeddingRecusadoEArquivoVazio(t *testing.T) {
+	a := novoAmbiente(t)
+	ctx := context.Background()
+	c := a.contrato(t, 1, 2024, "11111111000191")
+	g := ingestor(a, &fonteFake{arquivos: map[int][]byte{1: []byte("x"), 2: {}, 3: []byte("PK\x05\x06" + strings.Repeat("\x00", 18))}},
+		extratorFake{[]Pagina{{1, "CLÁUSULA PRIMEIRA\ntexto qualquer."}}})
+	g.Emb = embRecusa{}
+	r, err := g.IngerirContrato(ctx, c)
+	if err != nil {
+		t.Fatalf("recusa de um documento não deve abortar a ingestão: %v", err)
+	}
+	if r.Falhas != 1 || r.SemTexto != 2 {
+		t.Errorf("esperava 1 falha (recusa) e 2 vazios: %+v", r)
+	}
+	var erro string
+	_ = a.sql(t, "SELECT erro FROM rag_documentos WHERE id_externo=$1", c.Numero+"/2").Scan(&erro)
+	if erro != "arquivo vazio no PNCP" {
+		t.Errorf("erro do vazio: %q", erro)
+	}
+}
