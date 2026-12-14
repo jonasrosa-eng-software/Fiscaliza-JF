@@ -1,0 +1,4 @@
+/bin/
+.env
+*.out
+node_modules/

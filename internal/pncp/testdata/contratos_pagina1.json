@@ -1,0 +1,45 @@
+{
+  "data": [
+    {
+      "numeroControlePNCP": "18338178000102-2-000012/2024",
+      "numeroContratoEmpenho": "12/2024",
+      "anoContrato": 2024,
+      "sequencialContrato": 12,
+      "objetoContrato": "Fornecimento de merenda escolar. Contato: responsável CPF 529.982.247-25.",
+      "niFornecedor": "11222333000181",
+      "tipoPessoa": "PJ",
+      "nomeRazaoSocialFornecedor": "ALIMENTOS EXEMPLO LTDA",
+      "valorInicial": 100000.00,
+      "valorGlobal": 130000.00,
+      "dataAssinatura": "2024-03-01T00:00:00",
+      "dataVigenciaInicio": "2024-03-01",
+      "dataVigenciaFim": "2025-03-01",
+      "dataPublicacaoPncp": "2024-03-25T10:30:00",
+      "dataAtualizacao": "2024-04-02T08:00:00",
+      "orgaoEntidade": {"cnpj": "18338178000102", "razaoSocial": "MUNICIPIO DE JUIZ DE FORA"}
+    },
+    {
+      "numeroControlePNCP": "18338178000102-2-000013/2024",
+      "numeroContratoEmpenho": "13/2024",
+      "anoContrato": 2024,
+      "sequencialContrato": 13,
+      "objetoContrato": "Serviço de manutenção",
+      "niFornecedor": "52998224725",
+      "tipoPessoa": "PF",
+      "nomeRazaoSocialFornecedor": "FULANO DE TAL",
+      "valorInicial": 5000.50,
+      "valorGlobal": 5000.50,
+      "dataAssinatura": "2024-05-10T00:00:00",
+      "dataVigenciaInicio": "2024-05-10",
+      "dataVigenciaFim": "2024-11-10",
+      "dataPublicacaoPncp": "2024-05-12T09:00:00",
+      "dataAtualizacao": "2024-05-12T09:00:00",
+      "orgaoEntidade": {"cnpj": "18338178000102", "razaoSocial": "MUNICIPIO DE JUIZ DE FORA"}
+    }
+  ],
+  "totalRegistros": 2,
+  "totalPaginas": 1,
+  "numeroPagina": 1,
+  "paginasRestantes": 0,
+  "empty": false
+}

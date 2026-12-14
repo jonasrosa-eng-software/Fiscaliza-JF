@@ -1,0 +1,39 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: fiscaliza
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      POSTGRES_DB: fiscaliza
+    ports:
+      - "127.0.0.1:5432:5432" # só local; nunca exponha o banco
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fiscaliza"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    command: ["/app/api"]
+    environment:
+      DATABASE_URL: postgres://fiscaliza:${POSTGRES_PASSWORD}@db:5432/fiscaliza?sslmode=disable
+      ADDR: ":8080"
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      db: {condition: service_healthy}
+
+  coletor:
+    build: .
+    command: ["/app/coletor"]
+    profiles: ["coleta"] # docker compose run --rm coletor -de 2024
+    environment:
+      DATABASE_URL: postgres://fiscaliza:${POSTGRES_PASSWORD}@db:5432/fiscaliza?sslmode=disable
+    depends_on:
+      db: {condition: service_healthy}
+
+volumes:
+  dbdata:
