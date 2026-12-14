@@ -426,3 +426,32 @@ func TestIntegracao_EmbeddingRecusadoEArquivoVazio(t *testing.T) {
 		t.Errorf("erro do vazio: %q", erro)
 	}
 }
+
+func TestIntegracao_TextoQualquerTermoParaPerguntaNatural(t *testing.T) {
+	a := novoAmbiente(t)
+	ctx := context.Background()
+	c := a.contrato(t, 1, 2024, "11111111000191")
+	g := ingestor(a, &fonteFake{arquivos: map[int][]byte{1: {1}}},
+		extratorFake{[]Pagina{{1, "CLÁUSULA QUARTA\nA garantia contratual corresponde a cinco por cento do valor e a rescisão segue a lei."}}})
+	if _, err := g.IngerirContrato(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	pergunta := "qual é a garantia contratual exigida e quando posso pedir blindagem aeroespacial"
+	// E: não acha (termos inexistentes); OU: acha pelo trecho
+	if r, _ := a.st.BuscarTexto(ctx, pergunta, store.FiltrosBusca{}, 10, false); len(r) != 0 {
+		t.Errorf("E não deveria achar: %v", r)
+	}
+	if r, err := a.st.BuscarTexto(ctx, pergunta, store.FiltrosBusca{}, 10, true); err != nil || len(r) != 1 {
+		t.Errorf("OU deveria achar 1: %v %v", r, err)
+	}
+	// fora do assunto com limiar: sem vizinho vetorial acima do limiar => não usa o OU => recusa
+	b := &Buscador{Repo: a.st, Emb: Fake{}, MinSimilaridade: 0.99}
+	if r, _ := b.Buscar(ctx, Consulta{Texto: pergunta}); r.Encontrado {
+		t.Errorf("deveria recusar fora do assunto: %+v", r)
+	}
+	// sem limiar: responde pelo texto
+	b.MinSimilaridade = 0
+	if r, _ := b.Buscar(ctx, Consulta{Texto: pergunta}); !r.Encontrado {
+		t.Error("sem limiar deveria achar pelo texto")
+	}
+}

@@ -232,10 +232,18 @@ func (s *Store) BuscarVetorial(ctx context.Context, vetor []float32, modelo stri
 }
 
 // BuscarTexto usa websearch_to_tsquery (sintaxe tolerante; entrada do usuário nunca vira SQL).
-func (s *Store) BuscarTexto(ctx context.Context, consulta string, f FiltrosBusca, n int) ([]Candidato, error) {
+// Com qualquer=false todos os termos precisam aparecer (E); com qualquer=true basta um (OU),
+// e o ts_rank_cd ordena por quantos termos casam — útil para perguntas em linguagem natural,
+// em que um único termo ausente derrubaria o resultado inteiro.
+func (s *Store) BuscarTexto(ctx context.Context, consulta string, f FiltrosBusca, n int, qualquer bool) ([]Candidato, error) {
 	cl, extra := f.clausula(3)
+	tsq := "websearch_to_tsquery('rag_pt', $1)"
+	if qualquer {
+		// o texto de um tsquery já vem normalizado (lexemas entre aspas); trocar ' & ' por ' | ' é seguro
+		tsq = "replace(websearch_to_tsquery('rag_pt', $1)::text, ' & ', ' | ')::tsquery"
+	}
 	q := `SELECT t.id, ts_rank_cd(t.tsv, q.q)::float8 FROM rag_trechos t` + juncoes + `,
-		websearch_to_tsquery('rag_pt', $1) q(q)
+		(SELECT ` + tsq + `) q(q)
 		WHERE t.tsv @@ q.q` + cl + ` ORDER BY 2 DESC, t.id LIMIT $2`
 	args := append([]any{consulta, n}, extra...)
 	return s.candidatos(ctx, q, args)

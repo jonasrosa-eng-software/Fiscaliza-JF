@@ -44,8 +44,8 @@ cabeçalho (`CLÁUSULA`, `Art.`, `1.1 TÍTULO`) → parágrafo → sentença (re
 Duas pernas (40 candidatos cada): vetorial (cosseno, HNSW) e texto (`websearch_to_tsquery('rag_pt')`, sem acento),
 fundidas por **RRF** (k=60). Filtros: `contrato`, `tipo`, `ano`, `fornecedor` (**só CNPJ**). **Com filtro, a perna
 vetorial usa varredura exata** (o HNSW filtra depois e poderia devolver menos resultados); um teste confirma que exato e
-aproximado concordam. Sem resultado → `encontrado:false` + "Não encontrei essa informação nos documentos disponíveis.".
-`RAG_MIN_SIMILARIDADE` (0–1) descarta vizinhos fracos; **desligado por padrão: não calibrado** (depende do modelo real e do conjunto ouro, E5).
+aproximado concordam. A perna de texto tenta primeiro "todos os termos" (E); se não achar nada, tenta "qualquer termo" (OU, ranqueado por `ts_rank_cd`), mas só se a pergunta é do assunto (há vizinho vetorial acima do limiar) — sem isso, uma pergunta natural longa nunca casava e o texto não contribuía (recall 0 na primeira medição com bge-m3). Sem resultado → `encontrado:false` + "Não encontrei essa informação nos documentos disponíveis.".
+`RAG_MIN_SIMILARIDADE` (0–1) descarta vizinhos fracos. **Provisório: 0,5 no compose, medido só com bge-m3** em 21 positivos (top-1 mín. 0,62) e 12 negativos fora do domínio (máx. 0,47); perguntas curtas reais ficaram em 0,54–0,65. Amostra pequena e índice parcial: recalibrar com o conjunto ouro (E5). **Com o modelo `fake` use 0** (cosseno do fake não tem sentido semântico). No código o padrão continua 0 (desligado).
 
 ### API
 

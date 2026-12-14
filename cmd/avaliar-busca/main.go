@@ -95,7 +95,7 @@ func run(n int) error {
 		if err != nil {
 			return err
 		}
-		ct, err := st.BuscarTexto(ctx, q, store.FiltrosBusca{}, 40)
+		ct, err := st.BuscarTexto(ctx, q, store.FiltrosBusca{}, 40, false)
 		if err != nil {
 			return err
 		}
