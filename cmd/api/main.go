@@ -8,11 +8,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
 	"github.com/jonasrosa-eng-software/fiscaliza-jf/internal/api"
 	"github.com/jonasrosa-eng-software/fiscaliza-jf/internal/config"
+	"github.com/jonasrosa-eng-software/fiscaliza-jf/internal/rag"
 	"github.com/jonasrosa-eng-software/fiscaliza-jf/internal/store"
 	"github.com/jonasrosa-eng-software/fiscaliza-jf/migrations"
 )
@@ -40,9 +42,25 @@ func run(log *slog.Logger) error {
 	if _, err := st.Migrar(ctx, migrations.FS); err != nil {
 		return err
 	}
+	servidor := &api.Servidor{Dados: st, Log: log}
+	// A busca do RAG só liga se um provedor de embeddings foi configurado de propósito.
+	if os.Getenv("EMBEDDING_PROVIDER") != "" {
+		emb, err := rag.EmbedderDoAmbiente()
+		if err != nil {
+			return err
+		}
+		b := &rag.Buscador{Repo: st, Emb: emb}
+		if v := os.Getenv("RAG_MIN_SIMILARIDADE"); v != "" {
+			if b.MinSimilaridade, err = strconv.ParseFloat(v, 64); err != nil || b.MinSimilaridade < 0 || b.MinSimilaridade > 1 {
+				return errors.New("RAG_MIN_SIMILARIDADE deve estar entre 0 e 1")
+			}
+		}
+		servidor.Busca = b
+		log.Info("busca RAG habilitada", "modelo", emb.Modelo())
+	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           (&api.Servidor{Dados: st, Log: log}).Handler(),
+		Handler:           servidor.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      30 * time.Second,

@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"github.com/jonasrosa-eng-software/fiscaliza-jf/internal/contrato"
+	"github.com/jonasrosa-eng-software/fiscaliza-jf/internal/rag"
 	"github.com/jonasrosa-eng-software/fiscaliza-jf/internal/regras"
 	"github.com/jonasrosa-eng-software/fiscaliza-jf/internal/store"
 )
@@ -28,9 +29,18 @@ const (
 	buscaMaxima  = 100
 )
 
+// Busca é a busca híbrida do RAG (opcional: sem ela a rota /api/v1/busca não existe).
+type Busca interface {
+	Buscar(ctx context.Context, c rag.Consulta) (*rag.Resposta, error)
+}
+
 type Servidor struct {
 	Dados Dados
 	Log   *slog.Logger
+	Busca Busca
+	// LimiteBusca é o limitador por IP da busca (cada chamada pode custar um embedding).
+	// Se nil e Busca != nil, usa o padrão (30 req/min, rajada 10).
+	LimiteBusca *LimitadorIP
 }
 
 func (s *Servidor) Handler() http.Handler {
@@ -39,6 +49,12 @@ func (s *Servidor) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/contratos", s.listarContratos)
 	mux.HandleFunc("GET /api/v1/contratos/{numero}", s.obterContrato)
 	mux.HandleFunc("GET /api/v1/alertas", s.listarAlertas)
+	if s.Busca != nil {
+		if s.LimiteBusca == nil {
+			s.LimiteBusca = NovoLimitadorIP(30.0/60, 10)
+		}
+		mux.HandleFunc("GET /api/v1/busca", s.buscar)
+	}
 	return cabecalhos(mux)
 }
 
