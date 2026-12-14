@@ -77,7 +77,7 @@ func TestPontaAPonta(t *testing.T) {
 		}
 	}
 	as, err := st.ListarAlertas(ctx, "18338178000102-2-000012/2024", 10, 0)
-	if err != nil || len(as) != 2 { // acréscimo 30% e publicação tardia (1/mar -> 25/mar)
+	if err != nil || len(as) != 2 { // acréscimo 30% e publicação tardia (1/mar -> 10/abr: 26 dias úteis > 20)
 		t.Fatalf("alertas=%v err=%v", as, err)
 	}
 }

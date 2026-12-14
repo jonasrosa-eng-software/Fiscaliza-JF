@@ -7,8 +7,8 @@ package regras
 import (
 	"fmt"
 	"math"
-	"time"
 
+	"github.com/jonasrosa-eng-software/fiscaliza-jf/internal/calendario"
 	"github.com/jonasrosa-eng-software/fiscaliza-jf/internal/contrato"
 )
 
@@ -57,8 +57,6 @@ func Avaliar(c contrato.Contrato) []Alerta {
 	return out
 }
 
-const dia = 24 * time.Hour
-
 // LimiteAcrescimo é o teto de acréscimo de 25% do valor inicial (Lei 14.133/2021, art. 125).
 const LimiteAcrescimo = 0.25
 
@@ -90,32 +88,51 @@ var AcrescimoValor = Regra{
 	},
 }
 
-// PrazoPublicacaoDiasUteis: contratos devem ser divulgados no PNCP em até 10 dias úteis
-// da assinatura (Lei 14.133/2021, art. 94, II).
-const PrazoPublicacaoDiasUteis = 10
+// Prazos de divulgação no PNCP, contados da assinatura, em dias úteis (Lei 14.133/2021,
+// art. 94): I - 20 dias úteis para licitação; II - 10 dias úteis para contratação direta.
+const (
+	PrazoLicitacaoDiasUteis = 20
+	PrazoDiretaDiasUteis    = 10
+)
 
-// PublicacaoTardia: contagem em dias úteis de segunda a sexta, SEM calendário de feriados.
-// Feriados só reduzem os dias úteis reais, então a regra pode apontar casos que na verdade
-// estão no prazo (falso positivo possível), mas não deixa de apontar os fora do prazo.
+// PrazoPara devolve o prazo aplicável e a descrição da base. Quando o tipo de
+// contratação não é conhecido, vale o prazo MAIOR (20): errar para menos geraria
+// alerta em contrato que talvez esteja no prazo.
+func PrazoPara(c contrato.Contrato) (dias int, base string) {
+	switch c.Contratacao {
+	case contrato.ContratacaoDireta:
+		return PrazoDiretaDiasUteis, "contratação direta (art. 94, II)"
+	case contrato.ContratacaoLicitacao:
+		return PrazoLicitacaoDiasUteis, "licitação (art. 94, I)"
+	}
+	return PrazoLicitacaoDiasUteis, "tipo de contratação não identificado; aplicado o prazo maior, de licitação (art. 94, I)"
+}
+
+// PublicacaoTardia: dias úteis (sem sábados, domingos, feriados nacionais, feriados de
+// Juiz de Fora e pontos facultativos recorrentes; ver internal/calendario) entre a
+// assinatura (excluída) e a publicação no PNCP (incluída) acima do prazo do art. 94.
+// Versão 2: antes contava só seg–sex e aplicava 10 dias a todos os contratos.
 var PublicacaoTardia = Regra{
 	Codigo: "PUBLICACAO_PNCP_TARDIA",
-	Versao: 1,
+	Versao: 2,
 	Avalia: func(c contrato.Contrato) *Alerta {
 		if c.DataAssinatura == nil || c.DataPublicacaoPNCP == nil {
 			return nil
 		}
-		n := DiasUteis(*c.DataAssinatura, *c.DataPublicacaoPNCP)
-		if n <= PrazoPublicacaoDiasUteis {
+		prazo, base := PrazoPara(c)
+		n := calendario.DiasUteis(*c.DataAssinatura, *c.DataPublicacaoPNCP)
+		if n <= prazo {
 			return nil
 		}
 		return &Alerta{
 			Titulo: "Publicação no PNCP depois do prazo de referência",
-			Descricao: fmt.Sprintf("Entre a assinatura e a publicação no PNCP passaram %d dias úteis (sem considerar feriados); "+
-				"o prazo de referência é de %d (Lei 14.133/2021, art. 94, II).", n, PrazoPublicacaoDiasUteis),
+			Descricao: fmt.Sprintf("Entre a assinatura e a publicação no PNCP passaram %d dias úteis (descontados fins de semana, feriados e pontos facultativos recorrentes); "+
+				"o prazo de referência é de %d: %s. Confira o contrato na fonte: pode haver data de assinatura ou de publicação diferente da registrada.", n, prazo, base),
 			Evidencias: map[string]any{
-				"data_assinatura":        c.DataAssinatura.Format("2006-01-02"),
-				"data_publicacao_pncp":   c.DataPublicacaoPNCP.Format("2006-01-02"),
-				"dias_uteis_sem_feriado": n, "prazo_dias_uteis": PrazoPublicacaoDiasUteis,
+				"data_assinatura":      c.DataAssinatura.Format("2006-01-02"),
+				"data_publicacao_pncp": c.DataPublicacaoPNCP.Format("2006-01-02"),
+				"dias_uteis":           n, "prazo_dias_uteis": prazo, "prazo_base": base,
+				"calendario_versao": calendario.Versao,
 			},
 		}
 	},
@@ -139,18 +156,4 @@ var VigenciaInconsistente = Regra{
 			},
 		}
 	},
-}
-
-// DiasUteis conta os dias úteis (seg–sex) após `de` até `ate`, inclusive `ate`;
-// por data de calendário, ignorando hora. Retorna 0 se ate <= de.
-func DiasUteis(de, ate time.Time) int {
-	d0 := time.Date(de.Year(), de.Month(), de.Day(), 0, 0, 0, 0, time.UTC)
-	d1 := time.Date(ate.Year(), ate.Month(), ate.Day(), 0, 0, 0, 0, time.UTC)
-	n := 0
-	for d := d0.Add(dia); !d.After(d1); d = d.Add(dia) {
-		if wd := d.Weekday(); wd != time.Saturday && wd != time.Sunday {
-			n++
-		}
-	}
-	return n
 }
