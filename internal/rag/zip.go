@@ -43,7 +43,7 @@ func (z PDFouZIP) Extrair(ctx context.Context, arquivo []byte) ([]Pagina, error)
 	var total int64
 	achouPDF, semTexto := false, 0
 	for _, f := range arqs {
-		if f.FileInfo().IsDir() || f.UncompressedSize64 > uint64(max(zipMaxPorArquivo, 0)) {
+		if f.FileInfo().IsDir() || f.UncompressedSize64 > 1<<40 {
 			continue
 		}
 		rc, err := f.Open()
