@@ -15,3 +15,7 @@ TEST_DATABASE_URL=postgres://... make test-integracao   # com Postgres real (apa
 
 Endpoints (somente leitura): `GET /saude`, `/api/v1/contratos?busca=&limite=&offset=`, `/api/v1/contratos/{numeroControlePNCP}` (URL-encode a `/`), `/api/v1/alertas?contrato=`.
 
+
+## Próximas fases
+
+- [Fase 2 — Quem são os fornecedores](docs/fase-2-fornecedores.md): abertura da empresa, sócios e doações eleitorais (proposta).

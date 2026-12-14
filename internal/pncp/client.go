@@ -98,7 +98,7 @@ func (c *Client) Contratos(ctx context.Context, cnpjOrgao string, ini, fim time.
 	return nil, fmt.Errorf("pncp: esgotou %d tentativas: %w", c.MaxTentativa, ultimo)
 }
 
-func backoff(t int) time.Duration { return time.Duration(1<<uint(t)) * time.Second }
+func backoff(t int) time.Duration { return time.Duration(1<<t) * time.Second }
 
 func (c *Client) uma(ctx context.Context, u string) (*Pagina, bool, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
