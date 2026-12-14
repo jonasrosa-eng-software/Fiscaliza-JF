@@ -22,8 +22,9 @@ não a traz; outra tarefa cuida disso).
 
 ## Pipeline
 
-`PNCP lista arquivos → download (≤50 MB, só no host do PNCP) → sha256 → pdftotext → sanitizar → MASCARAR → gate → chunk → embedding → gravar (1 transação)`
+`PNCP lista arquivos → download (≤50 MB, só no host do PNCP) → sha256 → (se ZIP, abre os PDFs de dentro) → pdftotext → sanitizar → MASCARAR → gate → chunk → embedding → gravar (1 transação)`
 
+- **ZIP**: no PNCP real (validado em 4 contratos) a maioria dos arquivos é ZIP com vários PDFs (contrato, extrato, e-Atos). `PDFouZIP` lê só entradas que começam com `%PDF-`, em memória, ignora nomes/caminhos, e limita entradas (20), tamanho por PDF (50 MB) e total descompactado (120 MB) contra zip bomb. As páginas dos PDFs de um ZIP são numeradas em sequência (ordem alfabética dos nomes); a citação aponta o contrato no portal, não o PDF interno.
 - **Sanitizar**: UTF-8 válido, remove controle e caracteres invisíveis (zero-width, bidi), normaliza espaços. Documento é **dado não confiável**.
 - **Gate**: relê o texto já mascarado (com `\f` entre páginas, para pegar CPF cortado na virada); se achar CPF válido ou e-mail, o documento vira `falha` e **nada é indexado**.
 - **Idempotência**: `UNIQUE(fonte,id_externo)`; mesmo hash e `VersaoPipeline` → "inalterado". Hash novo → trechos e vetores são **substituídos** na mesma transação. Falha de **rede** no download não apaga o que já está indexado.
@@ -75,7 +76,7 @@ prompt completa (prompt, validação de citação) pertence ao assistente (E6).
 
 ## O que NÃO foi verificado (honestidade)
 
-- **Os endpoints de arquivos do PNCP** (`/pncp-api/v1/orgaos/{cnpj}/contratos/{ano}/{seq}/arquivos[/{n}]`) seguem o manual
+- (Validado em 14/12 no PNCP real, 4 contratos: listagem e download conferem com o código; campos reais: uri, anoCompra, cnpj, dataPublicacaoPncp, sequencialCompra, sequencialDocumento, tipoDocumentoNome, titulo, url; sem `ativo`.) **Os endpoints de arquivos do PNCP** (`/pncp-api/v1/orgaos/{cnpj}/contratos/{ano}/{seq}/arquivos[/{n}]`) seguem o manual
   do PNCP, mas só a listagem de *compras* foi confirmada na documentação; a de *contratos* e o download dependem de teste real.
 - Qualidade de **embedding real** (só o fake determinístico foi usado nos testes) e limiares de recusa.
 - Mascaramento de **telefone/RG** é heurístico (por rótulo/formato); endereço e nomes de pessoas físicas não são tratados.

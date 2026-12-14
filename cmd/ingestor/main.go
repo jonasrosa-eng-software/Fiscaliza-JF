@@ -61,7 +61,7 @@ func run(log *slog.Logger) error {
 	}
 	g := &rag.Ingestor{
 		Repo: st, Fonte: pncp.NovoClienteArquivos(os.Getenv("PNCP_ARQUIVOS_URL")),
-		Extrator: rag.PDFToText{}, Emb: emb, Chunk: rag.ChunkPadrao, Log: log, Reindexar: *reindexar,
+		Extrator: rag.PDFouZIP{PDF: rag.PDFToText{}}, Emb: emb, Chunk: rag.ChunkPadrao, Log: log, Reindexar: *reindexar,
 	}
 	log.Info("ingestão iniciada", "contratos", len(cs), "modelo", emb.Modelo())
 	r, err := g.IngerirContratos(ctx, cs)
