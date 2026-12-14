@@ -7,7 +7,6 @@ package regras
 import (
 	"fmt"
 	"math"
-	"time"
 
 	"github.com/jonasrosa-eng-software/fiscaliza-jf/internal/calendario"
 	"github.com/jonasrosa-eng-software/fiscaliza-jf/internal/contrato"
@@ -57,8 +56,6 @@ func Avaliar(c contrato.Contrato) []Alerta {
 	}
 	return out
 }
-
-const dia = 24 * time.Hour
 
 // LimiteAcrescimo é o teto de acréscimo de 25% do valor inicial (Lei 14.133/2021, art. 125).
 const LimiteAcrescimo = 0.25
