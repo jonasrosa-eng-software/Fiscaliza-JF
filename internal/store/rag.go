@@ -291,3 +291,28 @@ func (s *Store) TrechosPorID(ctx context.Context, ids []int64) (map[int64]Trecho
 	}
 	return out, rows.Err()
 }
+
+// ContratoComObjeto é usado só na avaliação da busca.
+type ContratoComObjeto struct{ Numero, Objeto string }
+
+// ObjetosIndexados devolve até n contratos com documento indexado, em ordem determinística
+// (por hash do número), para avaliação reprodutível.
+func (s *Store) ObjetosIndexados(ctx context.Context, n int) ([]ContratoComObjeto, error) {
+	rows, err := s.pool.Query(ctx, `SELECT c.numero_controle_pncp, c.objeto FROM contratos c
+		WHERE length(c.objeto) >= 30 AND EXISTS (SELECT 1 FROM rag_documentos d
+			WHERE d.numero_controle_pncp = c.numero_controle_pncp AND d.status='indexado')
+		ORDER BY md5(c.numero_controle_pncp) LIMIT $1`, n)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ContratoComObjeto
+	for rows.Next() {
+		var c ContratoComObjeto
+		if err := rows.Scan(&c.Numero, &c.Objeto); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
