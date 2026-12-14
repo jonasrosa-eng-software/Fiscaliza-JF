@@ -17,7 +17,7 @@ services:
 
   api:
     build: .
-    command: ["/app/api"]
+    entrypoint: ["/app/api"]
     environment:
       DATABASE_URL: postgres://fiscaliza:${POSTGRES_PASSWORD}@db:5432/fiscaliza?sslmode=disable
       ADDR: ":8080"
@@ -28,7 +28,7 @@ services:
 
   coletor:
     build: .
-    command: ["/app/coletor"]
+    entrypoint: ["/app/coletor"]
     profiles: ["coleta"] # docker compose run --rm coletor -de 2024
     environment:
       DATABASE_URL: postgres://fiscaliza:${POSTGRES_PASSWORD}@db:5432/fiscaliza?sslmode=disable

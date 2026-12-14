@@ -1,6 +1,17 @@
 # Coleta do PNCP: o que foi e o que NÃO foi validado
 
-**Estado honesto:** o coletor foi escrito a partir da documentação pública da API de consulta do PNCP (`/api/consulta/v1/contratos`) e testado com **fixtures e servidor simulado**. Ele **ainda não foi executado contra o PNCP real**: o ambiente em que foi desenvolvido bloqueia `pncp.gov.br`.
+**Estado:** o coletor foi validado contra o PNCP real em 2026-12-13 (CNPJ 18.338.178/0001-02, Prefeitura de Juiz de Fora). Resumo do que foi conferido:
+
+- Campos: todos os nomes listados abaixo batem com o JSON real; 1.512 contratos lidos (2021–2026), 0 rejeitados. Só há contratos de 2023 em diante no PNCP para este órgão.
+- Paginação: `tamanhoPagina` 100 e 500 aceitos; `totalRegistros` (524 em 2024) igual ao total lido.
+- Filtro por data de **publicação**: confirmado (contratos numerados 2023 aparecem em 2024; 2024 passa de 524 para 554 ao incluir 2025).
+- LGPD: fornecedores PF (18) saem como `***.***.***-**`; nenhum CPF no banco (colunas, JSON bruto) nem na API; mensagens de log sem CPF.
+- Idempotência: reexecutar dá `gravados=0, inalterados=N`, sem duplicar.
+- Link `https://pncp.gov.br/app/contratos/{cnpj}/{ano}/{sequencial}` abre o contrato correto no portal.
+- `valorGlobal` pode vir `0` na fonte (ex.: registro de preços); é guardado como veio.
+- Divergência corrigida: `docker compose run --rm coletor -de 2024` falhava (`command:` era substituído); agora os serviços usam `entrypoint:`.
+
+Ainda vale: a regra `PUBLICACAO_PNCP_TARDIA` marca mais da metade dos contratos de 2024 (sem calendário de feriados e com o prazo de 10 dias úteis); tratar como indício fraco até calibrar.
 
 ## Antes de confiar nos dados, validar (checklist)
 
