@@ -24,4 +24,12 @@ type Contrato struct {
 	DataPublicacaoPNCP *time.Time `json:"data_publicacao_pncp"`
 	DataAtualizacao    *time.Time `json:"data_atualizacao"`
 	URLFonte           string     `json:"url_fonte"`
+	// Contratacao: "licitacao", "direta" ou "" (desconhecido). Ainda não é preenchido
+	// pelo coletor: o contrato do PNCP não traz a modalidade, só a compra associada.
+	Contratacao string `json:"contratacao,omitempty"`
 }
+
+const (
+	ContratacaoLicitacao = "licitacao"
+	ContratacaoDireta    = "direta"
+)

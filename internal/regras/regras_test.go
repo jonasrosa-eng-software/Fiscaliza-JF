@@ -57,39 +57,57 @@ func TestAcrescimoValor(t *testing.T) {
 	}
 }
 
-func TestDiasUteis(t *testing.T) {
-	casos := []struct {
-		de, ate string
-		want    int
-	}{
-		{"2024-03-01", "2024-03-01", 0},
-		{"2024-03-01", "2024-03-04", 1}, // sex -> seg
-		{"2024-03-01", "2024-03-15", 10},
-		{"2024-03-01", "2024-03-16", 10}, // sábado
-		{"2024-03-01", "2024-03-18", 11},
-		{"2024-03-10", "2024-03-01", 0}, // invertido
+func TestPrazoPara(t *testing.T) {
+	k := base()
+	if dias, _ := PrazoPara(k); dias != 20 {
+		t.Errorf("tipo desconhecido deve usar o prazo maior (20), veio %d", dias)
 	}
-	for _, c := range casos {
-		if got := DiasUteis(*d(c.de), *d(c.ate)); got != c.want {
-			t.Errorf("DiasUteis(%s,%s)=%d, quer %d", c.de, c.ate, got, c.want)
-		}
+	k.Contratacao = contrato.ContratacaoDireta
+	if dias, _ := PrazoPara(k); dias != 10 {
+		t.Errorf("contratação direta: 10, veio %d", dias)
+	}
+	k.Contratacao = contrato.ContratacaoLicitacao
+	if dias, _ := PrazoPara(k); dias != 20 {
+		t.Errorf("licitação: 20, veio %d", dias)
 	}
 }
 
 func TestPublicacaoTardia(t *testing.T) {
 	k := base()
-	k.DataAssinatura, k.DataPublicacaoPNCP = d("2024-03-01"), d("2024-03-15")
+	// 2024-03-01 + 20 dias úteis = 2024-04-01 (a Sexta-feira Santa, 29/03, não conta).
+	k.DataAssinatura, k.DataPublicacaoPNCP = d("2024-03-01"), d("2024-04-01")
 	if PublicacaoTardia.Avalia(k) != nil {
-		t.Error("10 dias úteis está no prazo")
+		t.Error("20 dias úteis está no prazo de licitação")
 	}
-	k.DataPublicacaoPNCP = d("2024-03-18")
+	k.DataPublicacaoPNCP = d("2024-04-02") // 21º dia útil
 	a := PublicacaoTardia.Avalia(k)
-	if a == nil || a.Evidencias["dias_uteis_sem_feriado"] != 11 {
-		t.Errorf("esperava alerta com 11 dias: %+v", a)
+	if a == nil || a.Evidencias["dias_uteis"] != 21 || a.Evidencias["prazo_dias_uteis"] != 20 {
+		t.Fatalf("esperava alerta com 21 dias: %+v", a)
+	}
+	// com 15 dias úteis (tipo
+	// desconhecido) não pode haver alerta, mas contratação direta sim.
+	k.DataPublicacaoPNCP = d("2024-03-22")
+	if PublicacaoTardia.Avalia(k) != nil {
+		t.Error("15 dias úteis, tipo desconhecido: sem alerta")
+	}
+	k.Contratacao = contrato.ContratacaoDireta
+	if PublicacaoTardia.Avalia(k) == nil {
+		t.Error("15 dias úteis em contratação direta (prazo 10): esperava alerta")
 	}
 	k.DataAssinatura = nil
 	if PublicacaoTardia.Avalia(k) != nil {
 		t.Error("sem data de assinatura não há indício")
+	}
+}
+
+func TestPublicacaoTardiaFeriadosEvitamFalsoPositivo(t *testing.T) {
+	// Direta, assinada 2024-02-08 (qui), publicada 2024-02-23 (sex): por seg–sex seriam
+	// 11 dias úteis (alerta na v1); sem o Carnaval (12 e 13/02) são 9: no prazo.
+	k := base()
+	k.Contratacao = contrato.ContratacaoDireta
+	k.DataAssinatura, k.DataPublicacaoPNCP = d("2024-02-08"), d("2024-02-23")
+	if a := PublicacaoTardia.Avalia(k); a != nil {
+		t.Errorf("Carnaval deveria evitar o alerta: %+v", a)
 	}
 }
 
