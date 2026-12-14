@@ -50,8 +50,8 @@ func New(baseURL string) *Client {
 	return &Client{
 		BaseURL:      baseURL,
 		HTTP:         &http.Client{Timeout: 60 * time.Second},
-		Limiter:      rate.NewLimiter(rate.Limit(2), 1), // 2 req/s, conservador
-		MaxTentativa: 5,
+		Limiter:      rate.NewLimiter(rate.Limit(0.5), 1), // 1 req a cada 2 s: em 2 req/s o PNCP deu 429
+		MaxTentativa: 7,                                   // esperas de 2, 4, 8, 16, 32 e 60 s
 		Espera:       dormir,
 		UserAgent:    "fiscaliza-jf-coletor/0.1 (controle social)",
 	}
@@ -150,7 +150,9 @@ func (c *Client) obter(ctx context.Context, u string) ([]byte, error) {
 	return nil, fmt.Errorf("pncp: esgotou %d tentativas: %w", c.MaxTentativa, ultimo)
 }
 
-func backoff(t int) time.Duration { return time.Duration(1<<min(t, 6)) * time.Second }
+func backoff(t int) time.Duration {
+	return min(time.Duration(1<<min(t, 6))*time.Second, 60*time.Second)
+}
 
 // retryAfter lê Retry-After em segundos (limitado a 60 s); 0 se ausente ou inválido.
 func retryAfter(h string) time.Duration {
