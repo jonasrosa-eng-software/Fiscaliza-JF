@@ -47,6 +47,9 @@ func run(log *slog.Logger, de, ate int) error {
 	c := &coleta.Coletor{Fonte: pncp.New(cfg.PNCPBaseURL), Repo: st, CNPJ: cfg.CNPJOrgao, Log: log}
 	r, err := c.Executar(ctx, de, ate)
 	log.Info("coleta finalizada", "lidos", r.Lidos, "gravados", r.Gravados, "inalterados", r.Inalterados,
-		"rejeitados", r.Rejeitados, "alertas", r.Alertas)
+		"rejeitados", r.Rejeitados, "alertas", r.Alertas,
+		"compras_buscadas", r.ComprasBuscadas, "compras_reaproveitadas", r.ComprasReaproveitadas,
+		"sem_compra", r.SemCompra, "compras_nao_encontradas", r.ComprasNaoEncontradas,
+		"compras_invalidas", r.ComprasInvalidas, "compras_falhas", r.ComprasFalhas)
 	return err
 }

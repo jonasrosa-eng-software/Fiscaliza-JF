@@ -9,11 +9,13 @@ package pncp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"golang.org/x/time/rate"
@@ -66,6 +68,9 @@ func dormir(ctx context.Context, d time.Duration) error {
 	}
 }
 
+// ErrNaoEncontrado indica que o PNCP respondeu 404 (ou 204) para um recurso pontual.
+var ErrNaoEncontrado = errors.New("pncp: recurso não encontrado")
+
 // Contratos busca uma página de contratos de um órgão por data de publicação.
 func (c *Client) Contratos(ctx context.Context, cnpjOrgao string, ini, fim time.Time, pagina, tamanho int) (*Pagina, error) {
 	q := url.Values{}
@@ -74,59 +79,117 @@ func (c *Client) Contratos(ctx context.Context, cnpjOrgao string, ini, fim time.
 	q.Set("cnpjOrgao", cnpjOrgao)
 	q.Set("pagina", strconv.Itoa(pagina))
 	q.Set("tamanhoPagina", strconv.Itoa(tamanho))
-	u := c.BaseURL + "/contratos?" + q.Encode()
+	corpo, err := c.obter(ctx, c.BaseURL+"/contratos?"+q.Encode())
+	if errors.Is(err, errSemConteudo) {
+		return &Pagina{Empty: true}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var p Pagina
+	if err := json.Unmarshal(corpo, &p); err != nil {
+		return nil, fmt.Errorf("pncp: JSON inválido: %w", err)
+	}
+	return &p, nil
+}
 
+// Compra busca a compra (contratação) associada a um contrato e devolve o JSON bruto,
+// AINDA NÃO mascarado (use MascararBrutoCompra antes de persistir). Devolve
+// ErrNaoEncontrado se o PNCP não a tem. O endpoint é o de consulta
+// (/orgaos/{cnpj}/compras/{ano}/{sequencial}); o /api/pncp/v1 responde 301.
+func (c *Client) Compra(ctx context.Context, cnpj string, ano, seq int) (json.RawMessage, error) {
+	if len(cnpj) != 14 || ano <= 0 || seq <= 0 {
+		return nil, fmt.Errorf("pncp: identificação de compra inválida")
+	}
+	u := fmt.Sprintf("%s/orgaos/%s/compras/%d/%d", c.BaseURL, url.PathEscape(cnpj), ano, seq)
+	corpo, err := c.obter(ctx, u)
+	if errors.Is(err, errSemConteudo) {
+		return nil, ErrNaoEncontrado
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !json.Valid(corpo) {
+		return nil, fmt.Errorf("pncp: JSON de compra inválido")
+	}
+	return corpo, nil
+}
+
+var (
+	errSemConteudo = errors.New("sem conteúdo")
+	errRetentavel  = errors.New("retentável")
+)
+
+// obter faz GET com limite de taxa e repetição com espera crescente em erro de rede,
+// 429 e 5xx (respeitando Retry-After, até 60 s). 204 e 404 viram errSemConteudo /
+// ErrNaoEncontrado respectivamente; outros 4xx não são repetidos.
+func (c *Client) obter(ctx context.Context, u string) ([]byte, error) {
 	var ultimo error
+	var espera time.Duration
 	for t := 0; t < c.MaxTentativa; t++ {
 		if t > 0 {
-			if err := c.Espera(ctx, backoff(t)); err != nil {
+			if b := backoff(t); b > espera {
+				espera = b
+			}
+			if err := c.Espera(ctx, espera); err != nil {
 				return nil, err
 			}
 		}
 		if err := c.Limiter.Wait(ctx); err != nil {
 			return nil, err
 		}
-		p, retry, err := c.uma(ctx, u)
+		corpo, ra, err := c.uma(ctx, u)
 		if err == nil {
-			return p, nil
+			return corpo, nil
 		}
-		ultimo = err
-		if !retry {
+		if !errors.Is(err, errRetentavel) {
 			return nil, err
 		}
+		ultimo, espera = err, ra
 	}
 	return nil, fmt.Errorf("pncp: esgotou %d tentativas: %w", c.MaxTentativa, ultimo)
 }
 
-func backoff(t int) time.Duration { return time.Duration(1<<uint(t)) * time.Second }
+func backoff(t int) time.Duration { return time.Duration(1<<min(t, 6)) * time.Second }
 
-func (c *Client) uma(ctx context.Context, u string) (*Pagina, bool, error) {
+// retryAfter lê Retry-After em segundos (limitado a 60 s); 0 se ausente ou inválido.
+func retryAfter(h string) time.Duration {
+	n, err := strconv.Atoi(strings.TrimSpace(h))
+	if err != nil || n <= 0 {
+		return 0
+	}
+	return min(time.Duration(n)*time.Second, 60*time.Second)
+}
+
+func (c *Client) uma(ctx context.Context, u string) ([]byte, time.Duration, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return nil, false, err
+		return nil, 0, err
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", c.UserAgent)
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, false, ctx.Err()
+			return nil, 0, ctx.Err()
 		}
-		return nil, true, err // erro de rede: tenta de novo
+		return nil, 0, fmt.Errorf("%w: %w", errRetentavel, err) // erro de rede: tenta de novo
 	}
 	defer func() { _ = resp.Body.Close() }()
 	switch {
 	case resp.StatusCode == http.StatusNoContent:
-		return &Pagina{Empty: true}, false, nil
+		return nil, 0, errSemConteudo
+	case resp.StatusCode == http.StatusNotFound:
+		return nil, 0, ErrNaoEncontrado
 	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500:
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
-		return nil, true, fmt.Errorf("pncp: HTTP %d", resp.StatusCode)
+		return nil, retryAfter(resp.Header.Get("Retry-After")), fmt.Errorf("%w: HTTP %d", errRetentavel, resp.StatusCode)
 	case resp.StatusCode != http.StatusOK:
-		return nil, false, fmt.Errorf("pncp: HTTP %d inesperado", resp.StatusCode)
+		return nil, 0, fmt.Errorf("pncp: HTTP %d inesperado", resp.StatusCode)
 	}
-	var p Pagina
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<20)).Decode(&p); err != nil {
-		return nil, true, fmt.Errorf("pncp: JSON inválido: %w", err)
+	corpo, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	if err != nil {
+		return nil, 0, fmt.Errorf("%w: leitura: %w", errRetentavel, err)
 	}
-	return &p, false, nil
+	return corpo, 0, nil
 }

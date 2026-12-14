@@ -140,3 +140,72 @@ func TestListarContratosBuscaEscapaCuringas(t *testing.T) {
 		t.Errorf("total=%d", total)
 	}
 }
+
+func TestCompraEModalidadeNoContrato(t *testing.T) {
+	s := abrirTeste(t)
+	ctx := context.Background()
+	const num = "18338178000102-1-000050/2024"
+
+	if c, err := s.ObterCompra(ctx, num); err != nil || c != nil {
+		t.Fatalf("compra inexistente deve dar (nil, nil): %v %v", c, err)
+	}
+	// Contrato gravado ANTES de a compra existir: modalidade desconhecida.
+	k, raw := novo("A-1")
+	k.CompraNumeroControle = num
+	if _, err := s.SalvarContrato(ctx, raw, k); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.ObterContrato(ctx, "A-1")
+	if got.CompraNumeroControle != num || got.ModalidadeID != 0 || got.Contratacao != "" {
+		t.Fatalf("%+v", got)
+	}
+	// Grava a compra: o contrato passa a ter a modalidade, sem regravar o contrato.
+	comp := contrato.Compra{NumeroControle: num, ModalidadeID: 8, ModalidadeNome: "Dispensa"}
+	bruto := json.RawMessage(`{"modalidadeId":8,"modalidadeNome":"Dispensa"}`)
+	if alt, err := s.SalvarCompra(ctx, num, "18338178000102", 2024, 50, comp, bruto); err != nil || !alt {
+		t.Fatalf("1ª: alt=%v err=%v", alt, err)
+	}
+	if alt, err := s.SalvarCompra(ctx, num, "18338178000102", 2024, 50, comp, bruto); err != nil || alt {
+		t.Fatalf("2ª (mesmo payload) não deve alterar: alt=%v err=%v", alt, err)
+	}
+	got, _ = s.ObterContrato(ctx, "A-1")
+	if got.ModalidadeID != 8 || got.ModalidadeNome != "Dispensa" || got.Contratacao != contrato.ContratacaoDireta {
+		t.Fatalf("%+v", got)
+	}
+	lista, total, err := s.ListarContratos(ctx, "", 10, 0)
+	if err != nil || total != 1 || lista[0].Contratacao != contrato.ContratacaoDireta {
+		t.Fatalf("listagem deve trazer a modalidade: %+v %v", lista, err)
+	}
+	if c, err := s.ObterCompra(ctx, num); err != nil || c == nil || c.ModalidadeID != 8 {
+		t.Fatalf("%+v %v", c, err)
+	}
+	// Compra alterada na fonte: atualiza.
+	comp.ModalidadeID, comp.ModalidadeNome = 9, "Inexigibilidade"
+	if alt, err := s.SalvarCompra(ctx, num, "18338178000102", 2024, 50, comp, json.RawMessage(`{"modalidadeId":9}`)); err != nil || !alt {
+		t.Fatalf("alt=%v err=%v", alt, err)
+	}
+	if got, _ = s.ObterContrato(ctx, "A-1"); got.ModalidadeID != 9 {
+		t.Errorf("%+v", got)
+	}
+}
+
+// Contratos coletados antes da migração 0002 têm o mesmo payload e nenhuma compra
+// vinculada: ao reexecutar, o vínculo precisa ser gravado mesmo com o hash igual.
+func TestSalvarContratoGravaVinculoComCompraComMesmoHash(t *testing.T) {
+	s := abrirTeste(t)
+	ctx := context.Background()
+	k, raw := novo("A-1")
+	if _, err := s.SalvarContrato(ctx, raw, k); err != nil { // sem compra, como antes da 0002
+		t.Fatal(err)
+	}
+	k.CompraNumeroControle = "18338178000102-1-000050/2024"
+	if alt, err := s.SalvarContrato(ctx, raw, k); err != nil || !alt {
+		t.Fatalf("vínculo novo com mesmo hash deve gravar: alt=%v err=%v", alt, err)
+	}
+	if alt, err := s.SalvarContrato(ctx, raw, k); err != nil || alt {
+		t.Fatalf("repetir não deve gravar: alt=%v err=%v", alt, err)
+	}
+	if got, _ := s.ObterContrato(ctx, "A-1"); got.CompraNumeroControle != k.CompraNumeroControle {
+		t.Errorf("%+v", got)
+	}
+}
