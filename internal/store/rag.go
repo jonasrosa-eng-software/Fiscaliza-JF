@@ -232,10 +232,18 @@ func (s *Store) BuscarVetorial(ctx context.Context, vetor []float32, modelo stri
 }
 
 // BuscarTexto usa websearch_to_tsquery (sintaxe tolerante; entrada do usuário nunca vira SQL).
-func (s *Store) BuscarTexto(ctx context.Context, consulta string, f FiltrosBusca, n int) ([]Candidato, error) {
+// Com qualquer=false todos os termos precisam aparecer (E); com qualquer=true basta um (OU),
+// e o ts_rank_cd ordena por quantos termos casam — útil para perguntas em linguagem natural,
+// em que um único termo ausente derrubaria o resultado inteiro.
+func (s *Store) BuscarTexto(ctx context.Context, consulta string, f FiltrosBusca, n int, qualquer bool) ([]Candidato, error) {
 	cl, extra := f.clausula(3)
+	tsq := "websearch_to_tsquery('rag_pt', $1)"
+	if qualquer {
+		// o texto de um tsquery já vem normalizado (lexemas entre aspas); trocar ' & ' por ' | ' é seguro
+		tsq = "replace(websearch_to_tsquery('rag_pt', $1)::text, ' & ', ' | ')::tsquery"
+	}
 	q := `SELECT t.id, ts_rank_cd(t.tsv, q.q)::float8 FROM rag_trechos t` + juncoes + `,
-		websearch_to_tsquery('rag_pt', $1) q(q)
+		(SELECT ` + tsq + `) q(q)
 		WHERE t.tsv @@ q.q` + cl + ` ORDER BY 2 DESC, t.id LIMIT $2`
 	args := append([]any{consulta, n}, extra...)
 	return s.candidatos(ctx, q, args)
@@ -297,11 +305,12 @@ type ContratoComObjeto struct{ Numero, Objeto string }
 
 // ObjetosIndexados devolve até n contratos com documento indexado, em ordem determinística
 // (por hash do número), para avaliação reprodutível.
-func (s *Store) ObjetosIndexados(ctx context.Context, n int) ([]ContratoComObjeto, error) {
+func (s *Store) ObjetosIndexados(ctx context.Context, modelo string, n int) ([]ContratoComObjeto, error) {
 	rows, err := s.pool.Query(ctx, `SELECT c.numero_controle_pncp, c.objeto FROM contratos c
 		WHERE length(c.objeto) >= 30 AND EXISTS (SELECT 1 FROM rag_documentos d
+			JOIN rag_trechos t ON t.documento_id = d.id JOIN rag_embeddings e ON e.trecho_id = t.id AND e.modelo = $2
 			WHERE d.numero_controle_pncp = c.numero_controle_pncp AND d.status='indexado')
-		ORDER BY md5(c.numero_controle_pncp) LIMIT $1`, n)
+		ORDER BY md5(c.numero_controle_pncp) LIMIT $1`, n, modelo)
 	if err != nil {
 		return nil, err
 	}

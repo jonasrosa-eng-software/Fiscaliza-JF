@@ -25,7 +25,7 @@ var negativas = []string{
 	"receita de bolo de chocolate com cobertura", "resultado do campeonato brasileiro de futebol",
 	"como instalar o sistema operacional linux", "previsão do tempo para o fim de semana em Paris",
 	"história do império romano", "tratamento de gripe e resfriado em crianças",
-	"preço do bitcoin hoje", "letra de música sertaneja", "como plantar tomate em vaso",
+	"preço do bitcoin hoje", "preço do bitcoin", "valor do dólar hoje", "cotação do ouro", "letra de música sertaneja", "como plantar tomate em vaso",
 	"melhores filmes de ficção científica", "regras do jogo de xadrez", "horário de voos para Lisboa",
 }
 
@@ -53,7 +53,7 @@ func run(n int) error {
 		return err
 	}
 	defer st.Fechar()
-	cs, err := st.ObjetosIndexados(ctx, n)
+	cs, err := st.ObjetosIndexados(ctx, emb.Modelo(), n)
 	if err != nil {
 		return err
 	}
@@ -95,7 +95,11 @@ func run(n int) error {
 		if err != nil {
 			return err
 		}
-		ct, err := st.BuscarTexto(ctx, q, store.FiltrosBusca{}, 40)
+		// mesma lógica do Buscador: exato (E) e, se vazio, qualquer termo (OU)
+		ct, err := st.BuscarTexto(ctx, q, store.FiltrosBusca{}, 40, false)
+		if err == nil && len(ct) == 0 {
+			ct, err = st.BuscarTexto(ctx, q, store.FiltrosBusca{}, 40, true)
+		}
 		if err != nil {
 			return err
 		}

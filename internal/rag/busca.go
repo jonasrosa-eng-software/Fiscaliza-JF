@@ -14,7 +14,7 @@ import (
 // RepoBusca é o que a busca precisa da persistência.
 type RepoBusca interface {
 	BuscarVetorial(ctx context.Context, vetor []float32, modelo string, f store.FiltrosBusca, n int) ([]store.Candidato, error)
-	BuscarTexto(ctx context.Context, consulta string, f store.FiltrosBusca, n int) ([]store.Candidato, error)
+	BuscarTexto(ctx context.Context, consulta string, f store.FiltrosBusca, n int, qualquer bool) ([]store.Candidato, error)
 	TrechosPorID(ctx context.Context, ids []int64) (map[int64]store.TrechoCitavel, error)
 }
 
@@ -94,9 +94,17 @@ func (b *Buscador) Buscar(ctx context.Context, c Consulta) (*Resposta, error) {
 	if b.MinSimilaridade > 0 {
 		vet = filtrarPorSimilaridade(vet, b.MinSimilaridade)
 	}
-	txt, err := b.Repo.BuscarTexto(ctx, qm, c.Filtros, candidatosPorPerna)
+	txt, err := b.Repo.BuscarTexto(ctx, qm, c.Filtros, candidatosPorPerna, false)
 	if err != nil {
 		return nil, err
+	}
+	// Pergunta em linguagem natural quase nunca tem TODOS os termos num trecho: se a busca
+	// exata (E) não achou nada, tenta "qualquer termo" — mas só se a pergunta é do assunto
+	// (algum vizinho vetorial passou no limiar); fora do assunto, a recusa vale.
+	if len(txt) == 0 && (b.MinSimilaridade == 0 || len(vet) > 0) {
+		if txt, err = b.Repo.BuscarTexto(ctx, qm, c.Filtros, candidatosPorPerna, true); err != nil {
+			return nil, err
+		}
 	}
 	fund := Fundir(vet, txt)
 	if len(fund) > c.Limite {

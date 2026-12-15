@@ -24,7 +24,8 @@ não a traz; outra tarefa cuida disso).
 
 `PNCP lista arquivos → download (≤50 MB, só no host do PNCP) → sha256 → (se ZIP, abre os PDFs de dentro) → pdftotext → sanitizar → MASCARAR → gate → chunk → embedding → gravar (1 transação)`
 
-- **ZIP**: no PNCP real (validado em 4 contratos) a maioria dos arquivos é ZIP com vários PDFs (contrato, extrato, e-Atos). `PDFouZIP` lê só entradas que começam com `%PDF-`, em memória, ignora nomes/caminhos, e limita entradas (20), tamanho por PDF (50 MB) e total descompactado (120 MB) contra zip bomb. As páginas dos PDFs de um ZIP são numeradas em sequência (ordem alfabética dos nomes); a citação aponta o contrato no portal, não o PDF interno.
+- **ZIP**: no PNCP real (validado em 4 contratos) a maioria dos arquivos é ZIP com vários PDFs (contrato, extrato, e-Atos). `PDFouZIP` lê só entradas que começam com `%PDF-`, em memória, ignora nomes/caminhos, e limita entradas (100), tamanho por PDF (50 MB) e total descompactado (120 MB) contra zip bomb. As páginas dos PDFs de um ZIP são numeradas em sequência (ordem alfabética dos nomes); a citação aponta o contrato no portal, não o PDF interno.
+- **Falhas tratadas por documento**: arquivo vazio no PNCP (0 bytes ou ZIP vazio, vistos em 3 de 128 contratos de 2024) vira `sem_texto` com erro "arquivo vazio no PNCP"; recusa do provedor de embeddings (HTTP 400/413/422) vira `falha` só daquele documento, com a mensagem do provedor (curta e mascarada) no log, e a ingestão segue. Falha de rede/5xx continua abortando a execução para não marcar tudo como falha.
 - **Sanitizar**: UTF-8 válido, remove controle e caracteres invisíveis (zero-width, bidi), normaliza espaços. Documento é **dado não confiável**.
 - **Gate**: relê o texto já mascarado (com `\f` entre páginas, para pegar CPF cortado na virada); se achar CPF válido ou e-mail, o documento vira `falha` e **nada é indexado**.
 - **Idempotência**: `UNIQUE(fonte,id_externo)`; mesmo hash e `VersaoPipeline` → "inalterado". Hash novo → trechos e vetores são **substituídos** na mesma transação. Falha de **rede** no download não apaga o que já está indexado.
@@ -43,8 +44,8 @@ cabeçalho (`CLÁUSULA`, `Art.`, `1.1 TÍTULO`) → parágrafo → sentença (re
 Duas pernas (40 candidatos cada): vetorial (cosseno, HNSW) e texto (`websearch_to_tsquery('rag_pt')`, sem acento),
 fundidas por **RRF** (k=60). Filtros: `contrato`, `tipo`, `ano`, `fornecedor` (**só CNPJ**). **Com filtro, a perna
 vetorial usa varredura exata** (o HNSW filtra depois e poderia devolver menos resultados); um teste confirma que exato e
-aproximado concordam. Sem resultado → `encontrado:false` + "Não encontrei essa informação nos documentos disponíveis.".
-`RAG_MIN_SIMILARIDADE` (0–1) descarta vizinhos fracos; **desligado por padrão: não calibrado** (depende do modelo real e do conjunto ouro, E5).
+aproximado concordam. A perna de texto tenta primeiro "todos os termos" (E); se não achar nada, tenta "qualquer termo" (OU, ranqueado por `ts_rank_cd`), mas só se a pergunta é do assunto (há vizinho vetorial acima do limiar) — sem isso, uma pergunta natural longa nunca casava e o texto não contribuía (recall 0 na primeira medição com bge-m3). Sem resultado → `encontrado:false` + "Não encontrei essa informação nos documentos disponíveis.".
+`RAG_MIN_SIMILARIDADE` (0–1) descarta vizinhos fracos. **Provisório: 0,5 no compose.** Medição (14/12, bge-m3 real, 22 contratos, consulta = objeto do contrato; `cmd/avaliar-busca`): vetorial recall@1/3/8 = 0,41/0,59/0,68 (MRR 0,54); texto 0,32/0,36/0,36 (MRR 0,37); **híbrida 0,36/0,55/0,77 (MRR 0,50)** — a híbrida acha mais no top-8, mas ordena pior no topo (candidato a calibrar o peso das pernas no E5). Similaridade top-1: positivos mín. 0,62; negativos (15 perguntas fora do domínio) máx. 0,52. Mas perguntas **curtas reais** ficaram em 0,54–0,65, e "preço do bitcoin" passou do 0,5: **o limiar sozinho não garante a recusa**; a garantia final é a validação de citação do assistente (E6). Amostra pequena, índice parcial (só ~26 contratos com vetor real) e consulta auto-supervisionada: não substitui o conjunto ouro. **Com o modelo `fake` use 0.** No código o padrão continua 0 (desligado).
 
 ### API
 

@@ -26,7 +26,7 @@ services:
       EMBEDDING_URL: ${EMBEDDING_URL:-}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
       EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
-      RAG_MIN_SIMILARIDADE: ${RAG_MIN_SIMILARIDADE:-}
+      RAG_MIN_SIMILARIDADE: ${RAG_MIN_SIMILARIDADE:-0.5} # provisório (bge-m3); use 0 com o fake
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:

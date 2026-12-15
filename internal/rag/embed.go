@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/jonasrosa-eng-software/fiscaliza-jf/internal/lgpd"
 )
 
 // Dim é a dimensão fixa dos vetores (coluna vector(1024)). Um provedor que devolva
@@ -29,6 +31,10 @@ type Embedder interface {
 	// Embed devolve um vetor de Dim posições, normalizável, por texto, na mesma ordem.
 	Embed(ctx context.Context, textos []string) ([][]float32, error)
 }
+
+// ErrEmbeddingRecusado: o provedor rejeitou a entrada (HTTP 4xx). É problema daquele
+// documento, não do serviço: a ingestão registra falha no documento e segue.
+var ErrEmbeddingRecusado = errors.New("embeddings: entrada recusada pelo provedor")
 
 // ---- Fake determinístico (testes e desenvolvimento) ----
 
@@ -184,6 +190,9 @@ func (h *HTTPEmbedder) uma(ctx context.Context, corpo []byte, n int) ([][]float3
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
 		return nil, true, fmt.Errorf("embeddings: HTTP %d", resp.StatusCode)
 	}
+	if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusRequestEntityTooLarge || resp.StatusCode == http.StatusUnprocessableEntity {
+		return nil, false, fmt.Errorf("%w: HTTP %d: %s", ErrEmbeddingRecusado, resp.StatusCode, mensagemDeErro(resp.Body))
+	}
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
 		return nil, false, fmt.Errorf("embeddings: HTTP %d", resp.StatusCode)
@@ -211,6 +220,33 @@ func (h *HTTPEmbedder) uma(ctx context.Context, corpo []byte, n int) ([][]float3
 		out[d.Index] = d.Embedding
 	}
 	return out, false, nil
+}
+
+// mensagemDeErro extrai só o campo de mensagem do erro do provedor (formato OpenAI/Ollama),
+// curto e mascarado, para o log ajudar no diagnóstico sem expor texto de documento.
+func mensagemDeErro(r io.Reader) string {
+	b, _ := io.ReadAll(io.LimitReader(r, 16<<10))
+	var e struct {
+		Error json.RawMessage `json:"error"`
+	}
+	msg := "(sem detalhe)"
+	if json.Unmarshal(b, &e) == nil && len(e.Error) > 0 {
+		var o struct {
+			Message string `json:"message"`
+		}
+		var s string
+		switch {
+		case json.Unmarshal(e.Error, &o) == nil && o.Message != "":
+			msg = o.Message
+		case json.Unmarshal(e.Error, &s) == nil && s != "":
+			msg = s
+		}
+	}
+	msg, _ = lgpd.MascararDocumento(Sanitizar(msg))
+	if r := []rune(msg); len(r) > 200 {
+		msg = string(r[:200]) + "…"
+	}
+	return msg
 }
 
 // EmbedderDoAmbiente monta o provedor a partir de variáveis de ambiente:

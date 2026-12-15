@@ -12,7 +12,7 @@ import (
 // Limites contra "zip bomb" e arquivos hostis.
 // (variáveis só para os testes poderem reduzi-los; não mude em produção)
 var (
-	zipMaxEntradas         = 20
+	zipMaxEntradas         = 100
 	zipMaxPorArquivo int64 = 50 << 20  // descompactado, por PDF
 	zipMaxTotal      int64 = 120 << 20 // descompactado, soma
 )

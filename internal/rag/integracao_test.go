@@ -398,3 +398,60 @@ func TestFundir_RRF(t *testing.T) {
 		t.Errorf("vazio: %v", got)
 	}
 }
+
+type embRecusa struct{}
+
+func (embRecusa) Modelo() string { return ModeloFake }
+func (embRecusa) Embed(context.Context, []string) ([][]float32, error) {
+	return nil, fmt.Errorf("%w: HTTP 400: x", ErrEmbeddingRecusado)
+}
+
+func TestIntegracao_EmbeddingRecusadoEArquivoVazio(t *testing.T) {
+	a := novoAmbiente(t)
+	ctx := context.Background()
+	c := a.contrato(t, 1, 2024, "11111111000191")
+	g := ingestor(a, &fonteFake{arquivos: map[int][]byte{1: []byte("x"), 2: {}, 3: []byte("PK\x05\x06" + strings.Repeat("\x00", 18))}},
+		extratorFake{[]Pagina{{1, "CLÁUSULA PRIMEIRA\ntexto qualquer."}}})
+	g.Emb = embRecusa{}
+	r, err := g.IngerirContrato(ctx, c)
+	if err != nil {
+		t.Fatalf("recusa de um documento não deve abortar a ingestão: %v", err)
+	}
+	if r.Falhas != 1 || r.SemTexto != 2 {
+		t.Errorf("esperava 1 falha (recusa) e 2 vazios: %+v", r)
+	}
+	var erro string
+	_ = a.sql(t, "SELECT erro FROM rag_documentos WHERE id_externo=$1", c.Numero+"/2").Scan(&erro)
+	if erro != "arquivo vazio no PNCP" {
+		t.Errorf("erro do vazio: %q", erro)
+	}
+}
+
+func TestIntegracao_TextoQualquerTermoParaPerguntaNatural(t *testing.T) {
+	a := novoAmbiente(t)
+	ctx := context.Background()
+	c := a.contrato(t, 1, 2024, "11111111000191")
+	g := ingestor(a, &fonteFake{arquivos: map[int][]byte{1: {1}}},
+		extratorFake{[]Pagina{{1, "CLÁUSULA QUARTA\nA garantia contratual corresponde a cinco por cento do valor e a rescisão segue a lei."}}})
+	if _, err := g.IngerirContrato(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	pergunta := "qual é a garantia contratual exigida e quando posso pedir blindagem aeroespacial"
+	// E: não acha (termos inexistentes); OU: acha pelo trecho
+	if r, _ := a.st.BuscarTexto(ctx, pergunta, store.FiltrosBusca{}, 10, false); len(r) != 0 {
+		t.Errorf("E não deveria achar: %v", r)
+	}
+	if r, err := a.st.BuscarTexto(ctx, pergunta, store.FiltrosBusca{}, 10, true); err != nil || len(r) != 1 {
+		t.Errorf("OU deveria achar 1: %v %v", r, err)
+	}
+	// fora do assunto com limiar: sem vizinho vetorial acima do limiar => não usa o OU => recusa
+	b := &Buscador{Repo: a.st, Emb: Fake{}, MinSimilaridade: 0.99}
+	if r, _ := b.Buscar(ctx, Consulta{Texto: pergunta}); r.Encontrado {
+		t.Errorf("deveria recusar fora do assunto: %+v", r)
+	}
+	// sem limiar: responde pelo texto
+	b.MinSimilaridade = 0
+	if r, _ := b.Buscar(ctx, Consulta{Texto: pergunta}); !r.Encontrado {
+		t.Error("sem limiar deveria achar pelo texto")
+	}
+}

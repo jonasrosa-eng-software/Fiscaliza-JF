@@ -1,6 +1,7 @@
 package rag
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -124,6 +125,11 @@ func (g *Ingestor) ingerirArquivo(ctx context.Context, c store.ContratoParaInges
 		g.log().Warn("download falhou", "doc", idExt)
 		return Resultado{Falhas: 1}, nil
 	}
+	if len(bruto) == 0 || len(bruto) <= 22 && bytes.HasPrefix(bruto, []byte("PK\x05\x06")) {
+		h := sha256.Sum256(bruto)
+		doc.Hash = hex.EncodeToString(h[:])
+		return falha("sem_texto", "arquivo vazio no PNCP")
+	}
 	h := sha256.Sum256(bruto)
 	doc.Hash = hex.EncodeToString(h[:])
 
@@ -182,6 +188,10 @@ func (g *Ingestor) ingerirArquivo(ctx context.Context, c store.ContratoParaInges
 	if err != nil {
 		if ctx.Err() != nil {
 			return Resultado{}, ctx.Err()
+		}
+		if errors.Is(err, ErrEmbeddingRecusado) {
+			g.log().Warn("embedding recusado", "doc", idExt, "motivo", err.Error())
+			return falha("falha", "embedding recusado pelo provedor")
 		}
 		// provedor fora do ar não é "problema do arquivo": interrompe para não marcar tudo como falha
 		return Resultado{}, fmt.Errorf("embeddings: %w", err)
