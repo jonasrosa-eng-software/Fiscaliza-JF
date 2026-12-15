@@ -455,3 +455,53 @@ func TestIntegracao_TextoQualquerTermoParaPerguntaNatural(t *testing.T) {
 		t.Error("sem limiar deveria achar pelo texto")
 	}
 }
+
+// Conjunto ouro sintético (eval/rag/gold.json): roda em CI, sem rede, com o fake.
+// Os limiares do arquivo são um piso de regressão para o fake; NÃO medem qualidade com
+// modelo real (isso é feito com cmd/avaliar-busca e, depois, com o ouro real).
+func TestIntegracao_ConjuntoOuroSintetico(t *testing.T) {
+	a := novoAmbiente(t)
+	ctx := context.Background()
+	ouro, err := CarregarOuro("../../eval/rag/gold.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var emb Embedder = Fake{}
+	minSim, real := ouro.Config.MinSimilaridadeFake, false
+	if os.Getenv("EMBEDDING_PROVIDER") != "" && os.Getenv("EMBEDDING_PROVIDER") != "fake" {
+		var err error
+		if emb, err = EmbedderDoAmbiente(); err != nil {
+			t.Fatal(err)
+		}
+		minSim, real = ouro.Config.MinSimilaridadeReal, true
+	}
+	for _, d := range ouro.Corpus {
+		c := a.contrato(t, d.Contrato, 2024, fmt.Sprintf("%014d", d.Contrato))
+		var pgs []Pagina
+		for i, p := range d.Paginas {
+			pgs = append(pgs, Pagina{i + 1, Sanitizar(p)})
+		}
+		g := ingestor(a, &fonteFake{arquivos: map[int][]byte{1: {1}}, tipos: map[int]string{1: "Contrato"}}, extratorFake{pgs})
+		g.Emb = emb
+		if r, err := g.IngerirContrato(ctx, c); err != nil || r.Indexados != 1 {
+			t.Fatalf("corpus %d: %+v %v", d.Contrato, r, err)
+		}
+	}
+	b := &Buscador{Repo: a.st, Emb: emb, MinSimilaridade: minSim}
+	rel, err := AvaliarOuro(ctx, b, ouro)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("ouro sintético (modelo=%s): respondíveis=%d sem_resposta=%d recall@1=%.2f @3=%.2f @8=%.2f MRR=%.2f recusa_correta=%.2f recusa_indevida=%.2f falhas=%v",
+		emb.Modelo(), rel.Respondiveis, rel.SemResposta, rel.Recall1, rel.Recall3, rel.Recall8, rel.MRR, rel.RecusaCorreta, rel.RecusaIndevida, rel.Falhas)
+	if !real {
+		// o fake não separa assunto de fora do assunto: só a recuperação é exigida, sem recusa indevida
+		if rel.Recall8 < ouro.Config.MinRecallHibrida8 {
+			t.Errorf("recall@8 %.2f < %.2f; falhas: %v", rel.Recall8, ouro.Config.MinRecallHibrida8, rel.Falhas)
+		}
+		return
+	}
+	if rel.Recall8 < ouro.Config.MinRecallHibrida8 || rel.RecusaCorreta < ouro.Config.MinRecusaReal || rel.RecusaIndevida > ouro.Config.MaxRecusaIndevidaReal {
+		t.Errorf("modo estrito reprovado: %+v", rel)
+	}
+}
