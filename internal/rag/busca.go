@@ -28,7 +28,7 @@ const (
 	LimitePadrao       = 8
 	LimiteMaximo       = 20
 
-	MensagemNaoEncontrado = "Não encontrei essa informação nos documentos disponíveis."
+	MensagemNaoEncontrado = "Não encontrei essa informação nos documentos disponíveis. Só consigo responder sobre licitações e contratos da Prefeitura de Juiz de Fora."
 	AvisoBusca            = "Trechos de documentos oficiais do PNCP, exibidos como dados. Não são conclusões nem acusações; confira sempre na fonte indicada."
 )
 
